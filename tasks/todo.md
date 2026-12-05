@@ -1,0 +1,157 @@
+# Task List: Hosted Web UI + MCP Endpoint Authentication
+
+Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
+
+## Phase 1 — serve-auth
+
+- [ ] Task 1: `auth_token` config field
+  - Acceptance: `auth_token: str | None` on the config model; env `BASIC_MEMORY_AUTH_TOKEN`
+    overrides; empty/whitespace value rejected with a clear validation error; never logged.
+  - Verify: `just fast-test tests/<config tests>`; `just fast-check`
+  - Files: `src/basic_memory/config_models.py`, config tests
+  - Dependencies: none · Size: S
+
+- [ ] Task 2: `serve` command + composed app on loopback (walking skeleton)
+  - Acceptance: `basic-memory serve` boots one uvicorn process serving `/v2` (existing routers),
+    `/mcp` (FastMCP `http_app()` mounted, real handshake works), `/` (placeholder page when no
+    bundle); API lifespan (container, DB, watch coordinator) AND MCP lifespan both start/stop
+    cleanly; non-loopback host without token exits non-zero naming `BASIC_MEMORY_AUTH_TOKEN`;
+    loopback without token starts; legacy `mcp` command untouched.
+  - Verify: new unit tests (fail-closed rule) + new test-int boot test (handshake + `/v2` call
+    in one session); `just fast-test` on touched paths
+  - Files: `src/basic_memory/cli/commands/serve.py`, combined-app assembly beside
+    `src/basic_memory/api/app.py`, placeholder static handling, tests
+  - Dependencies: 1 · Size: M
+
+- [ ] Task 3: API auth middleware on `/v2` + `/proxy`
+  - Acceptance: with token set, requests without/with wrong Bearer → 401 (constant-time
+    compare); with correct token → normal responses; static UI + login exempt; without token
+    (loopback mode) no auth required; MCP mount path not double-guarded by this middleware.
+  - Verify: unit tests for accept/reject/exempt paths; test-int 401/200 round-trip
+  - Files: middleware module, wiring in combined app, tests
+  - Dependencies: 2 · Size: S
+
+- [ ] Task 4: FastMCP token verifier on `/mcp`
+  - Acceptance: with token set, MCP requests without/with wrong token → 401; with token →
+    initialize + tool list succeed; without token (loopback) unchanged.
+  - Verify: test-int MCP handshake with and without Authorization header
+  - Files: FastMCP construction (`StaticTokenVerifier` wiring), tests
+  - Dependencies: 2 · Size: S
+
+- [ ] Task 5: Internal MCP→API hop authenticates
+  - Acceptance: in-process httpx ASGI client injects `Authorization: Bearer <token>` from config
+    when set; end-to-end hosted-mode test: external MCP client with token performs a real tool
+    call (e.g. search) through `/mcp` → in-process API → success; no exemption logic in
+    middleware; header never added for network-facing responses.
+  - Verify: new test-int hosted-mode tool-call test; existing MCP tool suites stay green
+  - Files: `src/basic_memory/mcp/async_client.py`, tests
+  - Dependencies: 3, 4 · Size: S
+
+- [ ] **Checkpoint A (after Tasks 1–5):** hosted mode fully works — `just fast-check`, touched
+  suites green, manual: `BASIC_MEMORY_AUTH_TOKEN=x basic-memory serve` + MCP client with/without
+  token. Review with human before continuing.
+
+- [ ] Task 6: Full serve-auth integration seam suite
+  - Acceptance: test-int suite covering all seven SPEC-serve-auth success criteria in one place
+    (401/200 matrix, handshake, tool call, placeholder, loopback-no-token mode); 100% coverage
+    on new code.
+  - Verify: `just fast-test test-int/<new>`; coverage check on new modules
+  - Files: `test-int/` new file(s)
+  - Dependencies: 5 · Size: M
+
+- [ ] Task 7: Packaging + deploy wiring
+  - Acceptance: Dockerfile multi-stage (UI build stage present but tolerant of missing `ui/`;
+    runtime image copies bundle when built); `railway.toml` start command → `serve`; deploy docs
+    (token setup, MCP client Authorization header config, private-networking alternative,
+    migration note: tokenless deploys must set the variable); placeholder page documented.
+  - Verify: `docker build` (or documented dry check if Docker unavailable); `just package-check`
+  - Files: `Dockerfile`, `railway.toml`, `docs/`
+  - Dependencies: 5 · Size: M
+
+- [ ] **Checkpoint B (module 1 complete):** `serve-auth` success criteria 1–7 all verified;
+  `just test` (SQLite) green. Review with human before starting web-ui.
+
+## Phase 2 — web-ui
+
+- [x] Task 8: Static HTML mockups + design gate (approved 2026-12-05: login/project/note, dark dense style)
+  - Acceptance: self-contained HTML files in `tasks/mockups/` (login, project shell with
+    sidebar/tree/list/search, note view+edit) in the target dark dense style; human reviews in
+    a browser and approves the look; approved mockups become the visual contract for Tasks
+    10–16. Throwaway: not wired into any build.
+  - Verify: human design review (explicit approval recorded in this list)
+  - Files: `tasks/mockups/*.html`
+  - Dependencies: none (can run during Phase 1) · Size: S
+
+- [ ] Task 9: `ui/` scaffold + typed API client + login
+  - Acceptance: Vite+React+TS strict app in `ui/`; dev proxy to local `serve`; single typed
+    fetch client (token from login, Bearer on every call, global 401 → login); login screen
+    stores token in localStorage, wrong token shows error, reload keeps session; lint tool
+    chosen (one only) + `npm run build` green.
+  - Verify: `just ui-check` (typecheck+lint+build); manual login against local serve
+  - Files: `ui/` (scaffold, `src/api/`, Login screen), root `justfile` (`ui-build`, `ui-check`)
+  - Dependencies: Checkpoint B, 8 · Size: M
+
+- [ ] Task 10: Shell + project sidebar + switching
+  - Acceptance: sidebar lists projects from `GET /v2/projects/`; selecting a project loads its
+    view; active project persisted across reload; status entry present.
+  - Verify: `just ui-check`; manual against seeded local instance
+  - Files: `ui/src/screens/` Shell/Project stubs, client methods
+  - Dependencies: 9 · Size: M
+
+- [ ] Task 11: Folder tree + note list
+  - Acceptance: folder tree mirrors on-disk layout (directory router); selecting a folder lists
+    its notes with titles; selecting a note opens the note route.
+  - Verify: `just ui-check`; manual
+  - Files: `ui/src/screens/Project/`
+  - Dependencies: 10 · Size: M
+
+- [ ] Task 12: Note view + edit + save
+  - Acceptance: markdown renders (links/observations legible); edit mode exposes raw markdown;
+    save goes through the existing write endpoint and re-renders; save errors surfaced.
+  - Verify: `just ui-check`; manual round-trip (edit in UI → visible via CLI/MCP)
+  - Files: `ui/src/screens/Note/`
+  - Dependencies: 11 · Size: M
+
+- [ ] Task 13: Note create + delete
+  - Acceptance: new note (title, folder, body) creates via API and appears in list; delete with
+    confirmation removes note and refreshes list.
+  - Verify: `just ui-check`; manual
+  - Files: `ui/src/screens/NewNote/`, Note delete affordance
+  - Dependencies: 12 · Size: S
+
+- [ ] **Checkpoint C (after Tasks 9–13):** full note workflow usable in browser (spec success
+  criteria 1, 3, 4). Review with human.
+
+- [ ] Task 14: Project search
+  - Acceptance: search box queries the project via the search API; results list opens notes;
+    empty/error states handled.
+  - Verify: `just ui-check`; manual
+  - Files: `ui/src/screens/Project/` search UI, client method
+  - Dependencies: 10 · Size: S
+
+- [ ] Task 15: Project create + delete
+  - Acceptance: create project from UI (path defaults under `BASIC_MEMORY_PROJECT_ROOT` when
+    omitted); delete requires typed confirmation and uses existing API semantics; sidebar
+    refreshes.
+  - Verify: `just ui-check`; manual round-trip incl. files on disk
+  - Files: `ui/src/screens/ProjectCreate/`, sidebar affordances
+  - Dependencies: 10 · Size: M
+
+- [ ] Task 16: Status page
+  - Acceptance: per-project index/sync status from `/v2/projects/{id}/status` + `/info`
+    rendered readably; reachable from sidebar.
+  - Verify: `just ui-check`; manual
+  - Files: `ui/src/screens/Status/`
+  - Dependencies: 10 · Size: S
+
+- [ ] Task 17: Ship wiring — Docker UI stage + package checks + docs
+  - Acceptance: Dockerfile node stage builds `ui/dist` into the image; `serve` serves the real
+    UI at `/` (placeholder only when bundle absent); `just package-check` gains
+    `package-check-ui`; user docs (screens, token login); AGENTS.md updated if it documents
+    commands/structure that changed.
+  - Verify: `just package-check`; image smoke (build + run + browser/curl `/`)
+  - Files: `Dockerfile`, `justfile`, `docs/`, `AGENTS.md`
+  - Dependencies: 13, 14, 15, 16 · Size: M
+
+- [ ] **Checkpoint D (complete):** all SPEC-web-ui success criteria verified via the manual
+  checklist; `just fast-check` + touched suites + `just package-check` green; ready for /review.
