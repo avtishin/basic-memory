@@ -38,6 +38,7 @@ SKIP_INIT_COMMANDS = frozenset(
         "inspect",
         "man",
         "mcp",
+        "serve",
         "status",
         "project",
         "config",

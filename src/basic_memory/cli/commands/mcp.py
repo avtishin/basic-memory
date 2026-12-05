@@ -1,6 +1,5 @@
 """MCP server command with streamable HTTP transport."""
 
-import ipaddress
 import os
 import threading
 from typing import Any, Optional
@@ -11,6 +10,7 @@ from loguru import logger
 from basic_memory.cli.app import app
 from basic_memory.cli.auto_update import AutoUpdateResult, AutoUpdateStatus, run_auto_update
 from basic_memory.config import ConfigManager, init_mcp_logging
+from basic_memory.utils import is_loopback_host  # noqa: F401  (re-exported for tests)
 
 
 class _DeferredMcpServer:
@@ -22,18 +22,6 @@ class _DeferredMcpServer:
 
 # Keep module-level attribute for tests/monkeypatching while deferring heavy import.
 mcp_server = _DeferredMcpServer()
-
-
-def is_loopback_host(host: str) -> bool:
-    """Return True when an HTTP bind host only accepts connections from this machine."""
-    if host.lower() == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(host.strip("[]")).is_loopback
-    except ValueError:
-        # Hostnames other than localhost can resolve to any interface, so treat
-        # them as exposed rather than guessing what they resolve to.
-        return False
 
 
 def log_background_update(result: AutoUpdateResult) -> None:

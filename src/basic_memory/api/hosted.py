@@ -1,0 +1,147 @@
+"""Hosted `serve` assembly: one process serving the REST API, MCP, and the web UI.
+
+The hosted app reuses the module-level FastAPI application from
+``basic_memory.api.app`` (routers, middleware, exception handlers) and adds:
+
+- the FastMCP streamable-HTTP app mounted at ``/mcp`` with its lifespan
+  composed into the API lifespan (Starlette mounts never run a sub-app's
+  lifespan, so both are entered explicitly);
+- the web UI bundle at ``/`` when built, or a placeholder page otherwise.
+
+Authentication (Task 3/4 of tasks/todo.md) hooks in here as well: the fail-closed
+startup rule lives in this module so both the CLI and tests share one decision.
+"""
+
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import AsyncIterator
+
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
+from loguru import logger
+from starlette.routing import Mount, Route
+from starlette.types import ASGIApp, Receive, Scope, Send
+
+from basic_memory.config_models import BasicMemoryConfig
+from basic_memory.utils import is_loopback_host
+
+PLACEHOLDER_PAGE = """<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Basic Memory</title></head>
+<body style="background:#0b0d10;color:#e6e9ee;font-family:sans-serif;display:grid;place-items:center;min-height:100vh;margin:0">
+  <div style="text-align:center">
+    <h1>Basic Memory</h1>
+    <p>UI not built. The REST API (<code>/v2</code>) and MCP endpoint (<code>/mcp</code>) are running.</p>
+    <p>Build the web UI with <code>just ui-build</code> or use the Docker image, which ships it.</p>
+  </div>
+</body>
+</html>
+"""
+
+
+class HostedAuthRequiredError(RuntimeError):
+    """A public bind was requested without BASIC_MEMORY_AUTH_TOKEN."""
+
+
+def require_auth_for_public_bind(host: str, auth_token: str | None) -> None:
+    """Fail closed when serving a non-loopback bind without a token.
+
+    Trigger: `basic-memory serve` startup with a non-loopback --host.
+    Why: the hosted surface exposes every MCP tool and API route; a missing
+         token must never degrade to "warn and proceed" on a public bind.
+    Outcome: raises HostedAuthRequiredError naming BASIC_MEMORY_AUTH_TOKEN;
+             loopback binds without a token stay allowed for local use.
+    """
+    if auth_token is None and not is_loopback_host(host):
+        raise HostedAuthRequiredError(
+            f"Refusing to serve on {host} without authentication. "
+            "Set BASIC_MEMORY_AUTH_TOKEN (or bind to 127.0.0.1 for local use)."
+        )
+
+
+class _ExactMcpPath:
+    """Forward ``/mcp`` (no trailing slash) to the mounted MCP app.
+
+    Starlette answers an exact ``/mcp`` request to a ``Mount("/mcp")`` with a
+    307 redirect to ``/mcp/``; MCP clients POSTing to the endpoint do not
+    follow redirects, so the no-slash form is routed here without one.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        scope = {**scope, "root_path": "/mcp", "path": "/mcp/", "raw_path": b"/mcp/"}
+        await self._app(scope, receive, send)
+
+
+def default_ui_dist(package_dir: Path | None = None) -> Path | None:
+    """Locate the built web UI bundle, if one is present.
+
+    The Docker image copies it next to the package; a pip install has none and
+    gets the placeholder page instead.
+    """
+    base = package_dir if package_dir is not None else Path(__file__).resolve().parent
+    candidate = base / "ui_dist"
+    return candidate if (candidate / "index.html").is_file() else None
+
+
+def _mount_ui(app: FastAPI, ui_dist: Path | None) -> None:
+    if ui_dist is None:
+        logger.info("No web UI bundle found; serving placeholder page at /")
+
+        @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+        async def placeholder() -> str:  # pragma: no cover - trivial
+            return PLACEHOLDER_PAGE
+
+        return
+
+    from fastapi.staticfiles import StaticFiles
+
+    # html=True serves index.html at "/" and falls back for asset paths; SPA
+    # routes are handled client-side by the bundle's router.
+    app.mount("/", StaticFiles(directory=ui_dist, html=True), name="ui")
+
+
+def create_hosted_app(config: BasicMemoryConfig, *, ui_dist: Path | None = None) -> FastAPI:
+    """Assemble the single-process hosted app: REST API + MCP + web UI.
+
+    Mutates and returns the shared FastAPI application from
+    ``basic_memory.api.app`` — `serve` is its own process, so the shared
+    instance is safe to extend, and in-process ASGI clients keep working.
+    """
+    from basic_memory.api.app import app as api_app
+    from basic_memory.mcp.server import mcp as mcp_server
+
+    mcp_app = mcp_server.http_app(
+        path="/",
+        transport="streamable-http",
+        # Same protection the `mcp` command applies: DNS-rebinding defense on
+        # loopback binds, usable container binds behind Docker/Railway networks.
+        host_origin_protection="auto",
+    )
+
+    # Starlette Mount never runs a mounted app's lifespan, so the MCP session
+    # manager would silently not start; compose both lifespans explicitly.
+    original_lifespan = api_app.router.lifespan_context
+
+    @asynccontextmanager
+    async def hosted_lifespan(app_: FastAPI) -> AsyncIterator[None]:
+        async with original_lifespan(app_):
+            async with mcp_app.lifespan(mcp_app):
+                yield
+
+    api_app.router.lifespan_context = hosted_lifespan
+
+    api_app.router.routes.append(
+        Route(
+            "/mcp",
+            endpoint=_ExactMcpPath(mcp_app),
+            methods=["GET", "POST", "DELETE"],
+            include_in_schema=False,
+        )
+    )
+    api_app.router.routes.append(Mount("/mcp", app=mcp_app))
+
+    _mount_ui(api_app, ui_dist if ui_dist is not None else default_ui_dist())
+    return api_app

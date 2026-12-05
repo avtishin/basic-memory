@@ -1,0 +1,80 @@
+"""Unit tests for the hosted `serve` assembly (fail-closed rule, placeholder)."""
+
+import pytest
+
+from basic_memory.api.hosted import (
+    HostedAuthRequiredError,
+    PLACEHOLDER_PAGE,
+    require_auth_for_public_bind,
+)
+
+
+class TestRequireAuthForPublicBind:
+    """The fail-closed startup rule for the hosted server."""
+
+    def test_public_bind_without_token_refuses_to_start(self):
+        """0.0.0.0 without a token must fail closed, not warn and proceed."""
+        with pytest.raises(HostedAuthRequiredError, match="BASIC_MEMORY_AUTH_TOKEN"):
+            require_auth_for_public_bind("0.0.0.0", None)
+
+    def test_public_bind_with_token_starts(self):
+        require_auth_for_public_bind("0.0.0.0", "secret-token")
+
+    def test_loopback_without_token_starts(self):
+        """Local development stays auth-free on loopback binds."""
+        require_auth_for_public_bind("127.0.0.1", None)
+
+    def test_localhost_without_token_starts(self):
+        require_auth_for_public_bind("localhost", None)
+
+    def test_non_loopback_hostname_without_token_refuses(self):
+        """Hostnames other than localhost are treated as exposed."""
+        with pytest.raises(HostedAuthRequiredError):
+            require_auth_for_public_bind("my-host.example.com", None)
+
+
+class TestPlaceholderPage:
+    def test_placeholder_names_the_missing_bundle(self):
+        assert "UI not built" in PLACEHOLDER_PAGE
+
+
+class TestUiMount:
+    def test_default_ui_dist_none_without_bundle(self, tmp_path):
+        from basic_memory.api.hosted import default_ui_dist
+
+        assert default_ui_dist(tmp_path) is None
+
+    def test_default_ui_dist_finds_bundle(self, tmp_path):
+        from basic_memory.api.hosted import default_ui_dist
+
+        (tmp_path / "ui_dist").mkdir()
+        (tmp_path / "ui_dist" / "index.html").write_text("<html>ui</html>")
+        assert default_ui_dist(tmp_path) == tmp_path / "ui_dist"
+
+    def test_mounted_bundle_serves_index(self, tmp_path):
+        """With a built bundle present, / serves its index.html instead of the placeholder."""
+        from fastapi import FastAPI
+        from starlette.testclient import TestClient
+
+        from basic_memory.api.hosted import _mount_ui
+
+        (tmp_path / "index.html").write_text("<html>real ui</html>")
+        app = FastAPI()
+        _mount_ui(app, tmp_path)
+
+        response = TestClient(app).get("/")
+        assert response.status_code == 200
+        assert "real ui" in response.text
+
+    def test_placeholder_route_serves_without_bundle(self):
+        from fastapi import FastAPI
+        from starlette.testclient import TestClient
+
+        from basic_memory.api.hosted import _mount_ui
+
+        app = FastAPI()
+        _mount_ui(app, None)
+
+        response = TestClient(app).get("/")
+        assert response.status_code == 200
+        assert "UI not built" in response.text

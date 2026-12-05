@@ -1,5 +1,6 @@
 """Utility functions for basic-memory."""
 
+import ipaddress
 import json
 import os
 
@@ -19,6 +20,18 @@ from unidecode import unidecode
 
 from basic_memory import telemetry
 from basic_memory.runtime.storage import RUNTIME_MARKDOWN_FILE_SUFFIXES
+
+
+def is_loopback_host(host: str) -> bool:
+    """Return True when an HTTP bind host only accepts connections from this machine."""
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        # Hostnames other than localhost can resolve to any interface, so treat
+        # them as exposed rather than guessing what they resolve to.
+        return False
 
 
 def normalize_project_path(path: str) -> str:
