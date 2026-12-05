@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Basic Memory — Note</title>
+<style>
+  :root {
+    --bg: #0b0d10; --sidebar: #0e1114; --panel: #12151a; --panel-2: #171b21;
+    --border: #23282f; --text: #e6e9ee; --text-dim: #8b93a1; --accent: #4f8cff;
+    --accent-soft: rgba(79,140,255,.14); --tag: #7c8db5; --danger: #e5534b; --radius: 10px;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 14px/1.6 -apple-system, "SF Pro Text", Inter, "Segoe UI", sans-serif;
+    display: grid; grid-template-columns: 240px 1fr; height: 100vh; overflow: hidden;
+  }
+  aside {
+    background: var(--sidebar); border-right: 1px solid var(--border);
+    padding: 14px 10px; overflow-y: auto;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; padding: 4px 8px 14px; }
+  .brand-mark { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--accent), #7c5cff); font-weight: 700; color: #fff; }
+  .brand-name { font-weight: 650; }
+  .nav-item { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 8px;
+    color: var(--text-dim); font-size: 13.5px; cursor: pointer; }
+  .nav-item:hover { background: var(--panel); color: var(--text); }
+  main { display: flex; flex-direction: column; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 28px;
+    border-bottom: 1px solid var(--border); }
+  .crumbs { color: var(--text-dim); font-size: 12.5px; }
+  .spacer { flex: 1; }
+  .btn { padding: 7px 14px; border-radius: 8px; font-size: 13px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--panel-2); color: var(--text); }
+  .btn:hover { border-color: var(--text-dim); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.danger { color: var(--danger); }
+  .toggle { display: flex; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; overflow: hidden; }
+  .toggle div { padding: 6px 14px; font-size: 12.5px; color: var(--text-dim); cursor: pointer; }
+  .toggle .on { background: var(--accent-soft); color: var(--text); }
+  .note-body { flex: 1; overflow-y: auto; padding: 28px 40px; max-width: 860px; }
+  h1.note-title { font-size: 24px; font-weight: 700; margin-bottom: 6px; }
+  .meta { color: var(--text-dim); font-size: 12.5px; margin-bottom: 24px; display: flex; gap: 12px; }
+  .tag { color: var(--tag); }
+  h2 { font-size: 16px; font-weight: 650; margin: 26px 0 10px; }
+  p { margin-bottom: 12px; color: #c9ced7; }
+  ul { padding-left: 20px; margin-bottom: 12px; }
+  li { margin-bottom: 6px; color: #c9ced7; }
+  .obs-cat { color: var(--accent); font-weight: 600; }
+  a.wiki { color: var(--accent); text-decoration: none; border-bottom: 1px dotted var(--accent); }
+  code { background: var(--panel-2); border: 1px solid var(--border); border-radius: 5px;
+    padding: 1px 6px; font: 12.5px ui-monospace, "SF Mono", Menlo, monospace; }
+  pre { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 14px 16px; overflow-x: auto; margin-bottom: 14px; }
+  pre code { background: none; border: 0; padding: 0; }
+  /* edit mode (shown side by side for the mockup) */
+  .edit-pane { display: none; flex: 1; overflow: hidden; }
+  body.editing .edit-pane { display: grid; grid-template-columns: 1fr 1fr; }
+  body.editing .note-body { display: none; }
+  textarea {
+    width: 100%; height: 100%; resize: none; border: 0; outline: none;
+    background: var(--panel); color: var(--text); padding: 24px 28px;
+    font: 13px/1.7 ui-monospace, "SF Mono", Menlo, monospace; border-right: 1px solid var(--border);
+  }
+  .preview { overflow-y: auto; padding: 24px 32px; }
+  .savebar { display: flex; gap: 10px; padding: 12px 28px; border-top: 1px solid var(--border);
+    background: var(--sidebar); align-items: center; }
+  .savebar .status { color: var(--text-dim); font-size: 12.5px; margin-right: auto; }
+</style>
+</head>
+<body>
+  <aside>
+    <div class="brand"><div class="brand-mark">B</div><div class="brand-name">Basic Memory</div></div>
+    <div class="nav-item">←&nbsp; Agents Notes</div>
+    <div class="nav-item">⌂&nbsp; Home</div>
+    <div class="nav-item">◔&nbsp; Status</div>
+  </aside>
+  <main>
+    <header>
+      <div class="crumbs">Agents Notes › decisions › adr › ADR-12</div>
+      <div class="spacer"></div>
+      <div class="toggle" onclick="document.body.classList.toggle('editing')">
+        <div class="on">Preview</div><div>Edit</div>
+      </div>
+      <button class="btn danger">Delete</button>
+      <button class="btn primary">Save</button>
+    </header>
+
+    <!-- Preview mode -->
+    <div class="note-body">
+      <h1 class="note-title">ADR-12: Static token over OAuth for hosted mode</h1>
+      <div class="meta"><span>decisions/adr</span><span>updated 2 days ago</span>
+        <span class="tag">#adr #auth #serve-auth</span></div>
+
+      <h2>Context</h2>
+      <p>The hosted instance exposes <code>/mcp</code> and the REST API on a public domain. We need
+      authentication that a single owner can operate without infrastructure.</p>
+
+      <h2>Decision</h2>
+      <ul>
+        <li><span class="obs-cat">[decision]</span> One static bearer token from
+          <code>BASIC_MEMORY_AUTH_TOKEN</code> protects <code>/mcp</code>, <code>/v2</code>, and the
+          UI.</li>
+        <li><span class="obs-cat">[decision]</span> Fail closed: <code>serve</code> refuses a
+          non-loopback bind without a token. No <code>--allow-insecure</code> opt-out.</li>
+        <li><span class="obs-cat">[constraint]</span> The internal MCP→API hop injects the token
+          inside the process — no middleware exemptions, nothing spoofable from the network.</li>
+      </ul>
+
+      <h2>Consequences</h2>
+      <p>Existing tokenless Railway deploys break on upgrade until the variable is set — an accepted
+      migration cost. OAuth can replace the verifier later without reshaping the app; see
+      <a class="wiki" href="#">[[ADR-13: OAuth migration path]]</a> and
+      <a class="wiki" href="#">[[Railway deployment runbook]]</a>.</p>
+
+      <pre><code>basic-memory serve --host 0.0.0.0 --port $PORT
+# exits 2 without BASIC_MEMORY_AUTH_TOKEN on a public bind</code></pre>
+    </div>
+
+    <!-- Edit mode (click the Preview/Edit toggle) -->
+    <div class="edit-pane">
+      <textarea spellcheck="false">---
+title: ADR-12: Static token over OAuth for hosted mode
+tags: [adr, auth, serve-auth]
+---
+
+# ADR-12: Static token over OAuth for hosted mode
+
+## Context
+The hosted instance exposes `/mcp` and the REST API on a public
+domain. We need authentication that a single owner can operate
+without infrastructure.
+
+## Decision
+- [decision] One static bearer token from `BASIC_MEMORY_AUTH_TOKEN`
+  protects `/mcp`, `/v2`, and the UI.
+- [decision] Fail closed: `serve` refuses a non-loopback bind
+  without a token. No `--allow-insecure` opt-out.
+- [constraint] The internal MCP→API hop injects the token inside
+  the process — no middleware exemptions.
+
+## Consequences
+Existing tokenless Railway deploys break on upgrade until the
+variable is set. See [[ADR-13: OAuth migration path]] and
+[[Railway deployment runbook]].</textarea>
+      <div class="preview">
+        <h1 class="note-title">ADR-12: Static token over OAuth…</h1>
+        <p style="color:var(--text-dim);font-size:12.5px">Live preview renders here as you type.</p>
+      </div>
+    </div>
+    <div class="savebar" id="savebar" style="display:none">
+      <span class="status">Unsaved changes · saving writes via POST /v2/write</span>
+      <button class="btn">Discard</button>
+      <button class="btn primary">Save</button>
+    </div>
+  </main>
+  <script>
+    // Mockup only: reveal the save bar when entering edit mode.
+    const toggle = document.querySelector('.toggle');
+    toggle.addEventListener('click', () => {
+      const editing = document.body.classList.contains('editing');
+      document.getElementById('savebar').style.display = editing ? 'flex' : 'none';
+      toggle.children[0].classList.toggle('on', !editing);
+      toggle.children[1].classList.toggle('on', editing);
+    });
+  </script>
+</body>
+</html>
