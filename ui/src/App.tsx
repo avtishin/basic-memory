@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { getToken, onAuthFailure } from "./api/client";
 import { Login } from "./screens/Login";
+import { Project } from "./screens/Project";
+import { Shell } from "./screens/Shell";
 
 /**
  * App root: token gate first, router behind it. Any 401 from the API client
@@ -19,14 +21,19 @@ export function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route
-          path="*"
-          element={
-            <div style={{ padding: 40, color: "var(--text-dim)" }}>
-              Signed in. The project shell arrives in Task 10.
-            </div>
-          }
-        />
+        <Route element={<Shell />}>
+          <Route path="/" element={null} />
+          <Route path="/p/:projectName" element={<Project />} />
+          <Route
+            path="/status"
+            element={<div style={{ padding: 28, color: "var(--text-dim)" }}>Status — Task 16</div>}
+          />
+          <Route
+            path="/projects/new"
+            element={<div style={{ padding: 28, color: "var(--text-dim)" }}>New project — Task 15</div>}
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
       </Routes>
     </BrowserRouter>
   );
