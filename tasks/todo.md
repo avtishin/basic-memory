@@ -91,7 +91,7 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
   - Files: `ui/` (scaffold, `src/api/`, Login screen), root `justfile` (`ui-build`, `ui-check`)
   - Dependencies: Checkpoint B, 8 · Size: M
 
-- [ ] Task 10: Shell + project sidebar + switching
+- [x] Task 10: Shell + project sidebar + switching
   - Acceptance: sidebar lists projects from `GET /v2/projects/`; selecting a project loads its
     view; active project persisted across reload; status entry present.
   - Verify: `just ui-check`; manual against seeded local instance
