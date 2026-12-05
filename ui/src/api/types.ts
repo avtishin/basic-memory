@@ -13,3 +13,24 @@ export interface ProjectList {
   projects: ProjectItem[];
   default_project: string | null;
 }
+
+export interface DirectoryNode {
+  name: string;
+  file_path?: string;
+  directory_path: string;
+  type: "directory" | "file";
+  children: DirectoryNode[];
+  title?: string;
+  permalink?: string;
+  external_id?: string;
+  note_type?: string;
+  updated_at?: string;
+}
+
+export interface DirectoryListResponse {
+  nodes: DirectoryNode[];
+  page: number;
+  page_size: number;
+  total: number;
+  has_more: boolean;
+}
