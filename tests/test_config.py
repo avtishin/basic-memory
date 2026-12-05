@@ -1424,6 +1424,32 @@ class TestProjectMode:
         config = BasicMemoryConfig(cloud_api_key="bmc_test123")
         assert config.cloud_api_key == "bmc_test123"
 
+    def test_auth_token_defaults_to_none(self):
+        """Test that auth_token defaults to None (no hosted authentication)."""
+        config = BasicMemoryConfig()
+        assert config.auth_token is None
+
+    def test_auth_token_can_be_set(self):
+        """Test that auth_token can be configured for the hosted server."""
+        config = BasicMemoryConfig(auth_token="secret-token-value")
+        assert config.auth_token == "secret-token-value"
+
+    def test_auth_token_env_override(self, monkeypatch):
+        """BASIC_MEMORY_AUTH_TOKEN populates auth_token through the env prefix."""
+        monkeypatch.setenv("BASIC_MEMORY_AUTH_TOKEN", "env-token-value")
+        config = BasicMemoryConfig()
+        assert config.auth_token == "env-token-value"
+
+    def test_auth_token_empty_rejected(self):
+        """An empty token is a misconfiguration, not 'auth disabled'."""
+        with pytest.raises(ValidationError, match="auth_token"):
+            BasicMemoryConfig(auth_token="")
+
+    def test_auth_token_whitespace_rejected(self):
+        """A whitespace-only token is a misconfiguration, not 'auth disabled'."""
+        with pytest.raises(ValidationError, match="auth_token"):
+            BasicMemoryConfig(auth_token="   ")
+
     def test_project_mode_round_trip(self):
         """Test that project mode survives save/load cycle."""
         with tempfile.TemporaryDirectory() as temp_dir:

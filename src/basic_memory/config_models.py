@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import override, TYPE_CHECKING, Any, ClassVar, Dict, Literal, Optional, List
 
 from loguru import logger
-from pydantic import AliasChoices, BaseModel, Field, model_validator
+from pydantic import AliasChoices, BaseModel, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from basic_memory.config_migrations import (
@@ -741,6 +741,30 @@ class BasicMemoryConfig(BaseSettings):
         default=None,
         description="API key for cloud access (bmc_ prefixed). Account-level, not per-project.",
     )
+
+    auth_token: Optional[str] = Field(
+        default=None,
+        description=(
+            "Bearer token protecting the hosted `serve` HTTP surface (/mcp, /v2, /proxy, UI). "
+            "Set via BASIC_MEMORY_AUTH_TOKEN. When unset, loopback binds run without auth and "
+            "public binds are refused."
+        ),
+    )
+
+    @field_validator("auth_token")
+    @classmethod
+    def validate_auth_token(cls, value: str | None) -> str | None:
+        """Reject empty/whitespace tokens.
+
+        Why: an empty BASIC_MEMORY_AUTH_TOKEN is far more likely an unset CI
+        variable than an intentional choice, and silently treating it as
+        "auth disabled" would expose the instance. Fail loudly instead.
+        """
+        if value is not None and not value.strip():
+            raise ValueError(
+                "auth_token must be a non-empty string; unset it to disable hosted auth"
+            )
+        return value
 
     default_workspace: Optional[str] = Field(
         default=None,

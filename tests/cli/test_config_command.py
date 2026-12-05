@@ -319,6 +319,27 @@ def test_config_get_never_prints_milvus_token(runner, write_config):
     assert "milvus_token = ********" in result.output
 
 
+def test_config_get_never_prints_auth_token(runner, write_config):
+    write_config(_base_config(auth_token="hosted-super-secret"))
+
+    result = runner.invoke(app, ["config", "get", "auth_token"])
+
+    assert result.exit_code == 0, result.output
+    assert "hosted-super-secret" not in result.output
+    assert "auth_token = ********" in result.output
+
+
+def test_config_list_never_prints_auth_token(runner, write_config):
+    write_config(_base_config(auth_token="hosted-super-secret"))
+
+    result = runner.invoke(app, ["config", "list", "--json"])
+
+    assert result.exit_code == 0, result.output
+    assert "hosted-super-secret" not in result.output
+    rows = {row["key"]: row for row in json.loads(result.output)}
+    assert rows["auth_token"]["value"] == "********"
+
+
 def test_config_get_masks_milvus_uri_credentials(runner, write_config):
     write_config(
         _base_config(
