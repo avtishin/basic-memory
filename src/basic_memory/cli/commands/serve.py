@@ -19,7 +19,7 @@ def serve(
         ),
     ),
     port: int = typer.Option(8000, help="Port to bind"),
-):  # pragma: no cover - thin entry; behavior covered via hosted module + integration tests
+):
     """Run the hosted server: REST API (/v2), MCP endpoint (/mcp), and web UI (/).
 
     One process serves everything, so a hosted deployment (e.g. Railway) stays a

@@ -27,6 +27,9 @@ __pycache__/
 *.pyd
 .Python
 
+# Web UI toolchain (the Docker UI stage runs npm ci itself)
+**/node_modules/
+
 # Virtual environments (uv creates these during build)
 .venv/
 venv/

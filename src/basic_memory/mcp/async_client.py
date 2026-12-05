@@ -102,7 +102,21 @@ def build_discovery_timeout() -> Timeout:
 
 def _build_asgi_client(app: "FastAPI", timeout: Timeout) -> AsyncClient:
     """Create a local ASGI client for an already-prepared FastAPI app."""
+    from basic_memory.config import ConfigManager
     from basic_memory.workspace_context import workspace_permalink_headers
+
+    headers = workspace_permalink_headers()
+
+    # Trigger: hosted mode with BASIC_MEMORY_AUTH_TOKEN configured.
+    # Why: the hosted app guards /v2 and /proxy with bearer auth; MCP tools
+    #      reach the API through this in-process client and must authenticate
+    #      like any network client. Injecting here (inside the process) keeps
+    #      the middleware free of spoofable exemptions.
+    # Outcome: local ASGI calls carry the configured token; without one
+    #          (plain local mode) no Authorization header is sent.
+    auth_token = ConfigManager().config.auth_token
+    if auth_token is not None:
+        headers = {**headers, "Authorization": f"Bearer {auth_token}"}
 
     return LocalASGIClient(
         transport=ASGITransport(app=app),
@@ -110,7 +124,7 @@ def _build_asgi_client(app: "FastAPI", timeout: Timeout) -> AsyncClient:
         timeout=timeout,
         # Local ASGI calls still cross the HTTP boundary, so request handlers need
         # the same workspace permalink metadata that cloud proxy calls receive.
-        headers=workspace_permalink_headers(),
+        headers=headers,
     )
 
 

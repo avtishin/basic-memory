@@ -1,3 +1,17 @@
+# ---- Web UI build stage ----
+# Builds the SPA bundle when ui/ sources are present; produces an empty /out
+# otherwise so the runtime image (and this Dockerfile) work before the UI
+# lands and for checkouts without it. The hosted server serves a placeholder
+# page when no bundle is present.
+FROM node:22-slim AS ui-build
+WORKDIR /build
+COPY . .
+RUN if [ -f ui/package.json ]; then \
+        cd ui && npm ci && npm run build && cp -r dist /out; \
+    else \
+        mkdir /out; \
+    fi
+
 FROM python:3.12-slim-bookworm
 
 # FastMCP 4 uses system trust. Require Debian's October 2026 CA fix before
@@ -34,6 +48,10 @@ RUN (getent group ${GID} || groupadd --gid ${GID} appgroup) && \
 # Copy the project into the image
 ADD . /app
 
+# Web UI bundle from the build stage (empty when the UI isn't built); the
+# hosted server serves it at / or falls back to a placeholder page.
+COPY --from=ui-build /out /app/src/basic_memory/api/ui_dist
+
 # Install Python 3.13 explicitly and sync the project
 WORKDIR /app
 RUN uv python install 3.13
@@ -58,5 +76,7 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD basic-memory --version || exit 1
 
-# Use the basic-memory entrypoint to run the MCP server with default SSE transport
-CMD ["basic-memory", "mcp", "--transport", "sse", "--host", "0.0.0.0", "--port", "8000"]
+# Use the basic-memory entrypoint to run the hosted server (REST API + MCP +
+# web UI). Fails closed on this public bind unless BASIC_MEMORY_AUTH_TOKEN is
+# set — see docs/hosted-deployment.md.
+CMD ["basic-memory", "serve", "--host", "0.0.0.0", "--port", "8000"]

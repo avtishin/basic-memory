@@ -38,7 +38,7 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
   - Files: FastMCP construction (`StaticTokenVerifier` wiring), tests
   - Dependencies: 2 · Size: S
 
-- [ ] Task 5: Internal MCP→API hop authenticates
+- [x] Task 5: Internal MCP→API hop authenticates
   - Acceptance: in-process httpx ASGI client injects `Authorization: Bearer <token>` from config
     when set; end-to-end hosted-mode test: external MCP client with token performs a real tool
     call (e.g. search) through `/mcp` → in-process API → success; no exemption logic in
@@ -51,7 +51,7 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
   suites green, manual: `BASIC_MEMORY_AUTH_TOKEN=x basic-memory serve` + MCP client with/without
   token. Review with human before continuing.
 
-- [ ] Task 6: Full serve-auth integration seam suite
+- [x] Task 6: Full serve-auth integration seam suite
   - Acceptance: test-int suite covering all seven SPEC-serve-auth success criteria in one place
     (401/200 matrix, handshake, tool call, placeholder, loopback-no-token mode); 100% coverage
     on new code.
@@ -59,7 +59,7 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
   - Files: `test-int/` new file(s)
   - Dependencies: 5 · Size: M
 
-- [ ] Task 7: Packaging + deploy wiring
+- [x] Task 7: Packaging + deploy wiring
   - Acceptance: Dockerfile multi-stage (UI build stage present but tolerant of missing `ui/`;
     runtime image copies bundle when built); `railway.toml` start command → `serve`; deploy docs
     (token setup, MCP client Authorization header config, private-networking alternative,

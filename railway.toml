@@ -1,0 +1,27 @@
+# Railway deployment for Basic Memory hosted server.
+#
+# Railway assigns the public port via $PORT; the start command overrides the
+# Dockerfile CMD so the server binds to it. `basic-memory serve` runs the REST
+# API (/v2), the MCP endpoint (/mcp, streamable-http), and the web UI (/) in
+# one process.
+#
+# Required setup in the Railway dashboard:
+#   1. Attach a Volume mounted at /app/data — it holds the SQLite index,
+#      config (BASIC_MEMORY_HOME=/app/data/basic-memory) and the markdown
+#      knowledge files (BASIC_MEMORY_PROJECT_ROOT=/app/data).
+#   2. Set variables: BASIC_MEMORY_AUTH_TOKEN (REQUIRED — serve fails closed
+#      on a public bind without it), BASIC_MEMORY_DEFAULT_PROJECT=main,
+#      BASIC_MEMORY_SYNC_CHANGES=true, BASIC_MEMORY_LOG_LEVEL=INFO.
+#   3. With the token set, the instance is safe to expose on a public domain;
+#      MCP clients and the web UI authenticate with the same bearer token.
+#      See docs/hosted-deployment.md for client configuration and the
+#      migration note for previously tokenless deployments.
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+startCommand = "basic-memory serve --host 0.0.0.0 --port ${PORT:-8000}"
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5
