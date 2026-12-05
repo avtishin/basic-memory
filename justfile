@@ -661,7 +661,20 @@ check: lint format typecheck
 check-all: lint format typecheck test test-semantic
 
 # Validate every consolidated agent package (Claude Code, Codex, skills, Hermes, OpenClaw, Tau, Pi)
-package-check: package-check-claude-code package-check-codex package-check-skills package-check-hermes package-check-openclaw package-check-tau package-check-pi
+package-check: package-check-claude-code package-check-codex package-check-skills package-check-hermes package-check-openclaw package-check-tau package-check-pi package-check-ui
+
+# Build the web UI bundle (ui/dist) served by `basic-memory serve`
+ui-build:
+    just --justfile ui/justfile --working-directory ui build
+
+# Typecheck + build the web UI
+ui-check:
+    just --justfile ui/justfile --working-directory ui check
+
+# Web UI: install deps, typecheck, production build
+package-check-ui:
+    just --justfile ui/justfile --working-directory ui install
+    just --justfile ui/justfile --working-directory ui check
 
 # Alias for plugin/package validation during consolidation work
 plugins-check: package-check

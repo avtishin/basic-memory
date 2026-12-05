@@ -1,0 +1,16 @@
+# Web UI package checks (React + Vite + TypeScript)
+
+# Install dependencies
+install:
+    npm install
+
+# Typecheck only (the repo's single JS lint tool is tsc strict)
+typecheck:
+    npm run typecheck
+
+# Production build (includes typecheck)
+build:
+    npm run build
+
+# Full check: dependencies present, then typecheck + build
+check: build

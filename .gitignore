@@ -68,3 +68,6 @@ claude-output
 /integrations/openclaw/dist/
 /integrations/openclaw/skills/
 /integrations/openclaw/*.tgz
+
+# Web UI package
+/ui/node_modules/
