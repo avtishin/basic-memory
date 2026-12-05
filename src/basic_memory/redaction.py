@@ -11,6 +11,7 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 # Fields in BasicMemoryConfig that contain secrets and must never be surfaced.
 SECRET_FIELDS = frozenset(
     {
+        "auth_token",
         "cloud_api_key",
         "milvus_token",
         "reranker_api_key",
