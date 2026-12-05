@@ -38,6 +38,72 @@ class TestPlaceholderPage:
         assert "UI not built" in PLACEHOLDER_PAGE
 
 
+class TestBearerAuthMiddleware:
+    """Token gate for the hosted API surface (/v2, /proxy)."""
+
+    def _app(self, token: str | None):
+        from fastapi import FastAPI
+        from fastapi.responses import PlainTextResponse
+
+        from basic_memory.api.hosted import BearerAuthMiddleware
+
+        app = FastAPI()
+        app.add_middleware(BearerAuthMiddleware, auth_token=token)
+
+        @app.get("/v2/projects/")
+        async def v2():
+            return PlainTextResponse("projects")
+
+        @app.get("/proxy/projects/projects")
+        async def proxy():
+            return PlainTextResponse("proxy")
+
+        @app.get("/other")
+        async def other():
+            return PlainTextResponse("open")
+
+        return app
+
+    def _client(self, token: str | None):
+        from starlette.testclient import TestClient
+
+        return TestClient(self._app(token))
+
+    def test_missing_header_rejected(self):
+        response = self._client("secret").get("/v2/projects/")
+        assert response.status_code == 401
+        assert response.headers["WWW-Authenticate"] == "Bearer"
+
+    def test_wrong_token_rejected(self):
+        response = self._client("secret").get(
+            "/v2/projects/", headers={"Authorization": "Bearer wrong"}
+        )
+        assert response.status_code == 401
+
+    def test_correct_token_accepted(self):
+        response = self._client("secret").get(
+            "/v2/projects/", headers={"Authorization": "Bearer secret"}
+        )
+        assert response.status_code == 200
+
+    def test_proxy_prefix_guarded(self):
+        assert self._client("secret").get("/proxy/projects/projects").status_code == 401
+
+    def test_non_api_paths_exempt(self):
+        """Static UI, login, and the MCP mount manage their own auth."""
+        assert self._client("secret").get("/other").status_code == 200
+
+    def test_no_token_configured_passes_through(self):
+        """Loopback mode without a token keeps the API open for local use."""
+        assert self._client(None).get("/v2/projects/").status_code == 200
+
+    def test_non_bearer_scheme_rejected(self):
+        response = self._client("secret").get(
+            "/v2/projects/", headers={"Authorization": "Basic c2VjcmV0"}
+        )
+        assert response.status_code == 401
+
+
 class TestUiMount:
     def test_default_ui_dist_none_without_bundle(self, tmp_path):
         from basic_memory.api.hosted import default_ui_dist

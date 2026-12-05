@@ -25,17 +25,21 @@ def hosted_app(app: FastAPI, app_config) -> Generator[FastAPI, None, None]:
     """Extend the shared API app with the hosted mounts, restoring it afterwards.
 
     create_hosted_app mutates the module-level FastAPI instance (mounts, wrapped
-    lifespan); one pytest process reuses that instance across tests, so the
-    mutation must not leak.
+    lifespan, auth middleware); one pytest process reuses that instance across
+    tests, so the mutation must not leak.
     """
     routes_before = list(app.router.routes)
     lifespan_before = app.router.lifespan_context
+    middleware_before = list(app.user_middleware)
+    stack_before = app.middleware_stack
     hosted = create_hosted_app(app_config, ui_dist=None)
     try:
         yield hosted
     finally:
         app.router.routes[:] = routes_before
         app.router.lifespan_context = lifespan_before
+        app.user_middleware[:] = middleware_before
+        app.middleware_stack = stack_before
 
 
 @pytest_asyncio.fixture
@@ -57,6 +61,37 @@ async def test_root_serves_placeholder(hosted_client: AsyncClient):
 async def test_v2_api_served_by_hosted_app(hosted_client: AsyncClient):
     response = await hosted_client.get("/v2/projects/")
     assert response.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_v2_requires_token_in_hosted_mode(app: FastAPI, app_config):
+    """With BASIC_MEMORY_AUTH_TOKEN set, /v2 rejects missing/wrong tokens."""
+    token_config = app_config.model_copy(update={"auth_token": "seam-secret"})
+    routes_before = list(app.router.routes)
+    lifespan_before = app.router.lifespan_context
+    middleware_before = list(app.user_middleware)
+    stack_before = app.middleware_stack
+    try:
+        hosted = create_hosted_app(token_config, ui_dist=None)
+        async with AsyncClient(
+            transport=ASGITransport(app=hosted), base_url="http://hosted"
+        ) as client:
+            assert (await client.get("/v2/projects/")).status_code == 401
+            wrong = await client.get(
+                "/v2/projects/", headers={"Authorization": "Bearer wrong"}
+            )
+            assert wrong.status_code == 401
+            ok = await client.get(
+                "/v2/projects/", headers={"Authorization": "Bearer seam-secret"}
+            )
+            assert ok.status_code == 200
+            # Placeholder page stays open so the login screen can load.
+            assert (await client.get("/")).status_code == 200
+    finally:
+        app.router.routes[:] = routes_before
+        app.router.lifespan_context = lifespan_before
+        app.user_middleware[:] = middleware_before
+        app.middleware_stack = stack_before
 
 
 @pytest.mark.asyncio
