@@ -43,3 +43,61 @@ input,
 textarea {
   font: inherit;
 }
+
+/* Rendered markdown (note view + live preview) */
+.markdown {
+  color: #c9ced7;
+  line-height: 1.6;
+}
+.markdown h1,
+.markdown h2,
+.markdown h3 {
+  color: var(--text);
+  margin: 26px 0 10px;
+}
+.markdown h1 {
+  font-size: 20px;
+}
+.markdown h2 {
+  font-size: 16px;
+}
+.markdown p,
+.markdown li {
+  margin-bottom: 8px;
+}
+.markdown ul,
+.markdown ol {
+  padding-left: 20px;
+}
+.markdown code {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1px 6px;
+  font: 12.5px ui-monospace, "SF Mono", Menlo, monospace;
+}
+.markdown pre {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  overflow-x: auto;
+  margin-bottom: 14px;
+}
+.markdown pre code {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.markdown a {
+  color: var(--accent);
+}
+.markdown a.wiki {
+  border-bottom: 1px dotted var(--accent);
+  text-decoration: none;
+}
+.markdown blockquote {
+  border-left: 3px solid var(--border);
+  padding-left: 14px;
+  color: var(--text-dim);
+}

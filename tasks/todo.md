@@ -105,14 +105,14 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
   - Files: `ui/src/screens/Project/`
   - Dependencies: 10 · Size: M
 
-- [ ] Task 12: Note view + edit + save
+- [x] Task 12: Note view + edit + save
   - Acceptance: markdown renders (links/observations legible); edit mode exposes raw markdown;
     save goes through the existing write endpoint and re-renders; save errors surfaced.
   - Verify: `just ui-check`; manual round-trip (edit in UI → visible via CLI/MCP)
   - Files: `ui/src/screens/Note/`
   - Dependencies: 11 · Size: M
 
-- [ ] Task 13: Note create + delete
+- [x] Task 13: Note create + delete
   - Acceptance: new note (title, folder, body) creates via API and appears in list; delete with
     confirmation removes note and refreshes list.
   - Verify: `just ui-check`; manual

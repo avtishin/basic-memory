@@ -52,7 +52,24 @@ export function Project() {
     <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
       <header style={{ padding: "16px 24px 12px", borderBottom: "1px solid var(--border)" }}>
         <div style={{ color: "var(--text-dim)", fontSize: 12.5 }}>Home › {projectName}</div>
-        <h1 style={{ fontSize: 20, fontWeight: 650 }}>{projectName}</h1>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <h1 style={{ fontSize: 20, fontWeight: 650 }}>{projectName}</h1>
+          <div style={{ flex: 1 }} />
+          <button
+            onClick={() => navigate(`/p/${encodeURIComponent(projectName!)}/new`)}
+            style={{
+              padding: "7px 14px",
+              borderRadius: 8,
+              border: 0,
+              background: "var(--accent)",
+              color: "#fff",
+              fontWeight: 600,
+              fontSize: 13,
+            }}
+          >
+            + New note
+          </button>
+        </div>
       </header>
       {error && <div style={{ padding: 16, color: "var(--danger)" }}>{error}</div>}
       <div
@@ -78,7 +95,7 @@ export function Project() {
               key={note.external_id ?? note.file_path}
               onClick={() =>
                 navigate(
-                  `/p/${encodeURIComponent(projectName!)}/note/${encodeURIComponent(note.file_path ?? "")}`,
+                  `/p/${encodeURIComponent(projectName!)}/note/${encodeURIComponent(note.external_id ?? "")}`,
                 )
               }
               style={{
