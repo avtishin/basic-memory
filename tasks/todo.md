@@ -11,7 +11,7 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
   - Files: `src/basic_memory/config_models.py`, config tests
   - Dependencies: none · Size: S
 
-- [ ] Task 2: `serve` command + composed app on loopback (walking skeleton)
+- [x] Task 2: `serve` command + composed app on loopback (walking skeleton)
   - Acceptance: `basic-memory serve` boots one uvicorn process serving `/v2` (existing routers),
     `/mcp` (FastMCP `http_app()` mounted, real handshake works), `/` (placeholder page when no
     bundle); API lifespan (container, DB, watch coordinator) AND MCP lifespan both start/stop
