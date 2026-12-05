@@ -13,11 +13,12 @@ startup rule lives in this module so both the CLI and tests share one decision.
 """
 
 from contextlib import asynccontextmanager
+import hmac
 from pathlib import Path
 from typing import AsyncIterator
 
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from loguru import logger
 from starlette.routing import Mount, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -41,6 +42,47 @@ PLACEHOLDER_PAGE = """<!DOCTYPE html>
 
 class HostedAuthRequiredError(RuntimeError):
     """A public bind was requested without BASIC_MEMORY_AUTH_TOKEN."""
+
+
+# Path prefixes the hosted bearer token guards. The MCP mount authenticates via
+# FastMCP's own token verifier; static UI and the login screen stay open.
+GUARDED_PREFIXES = ("/v2", "/proxy")
+
+
+class BearerAuthMiddleware:
+    """Pure ASGI bearer-token gate for the hosted API surface.
+
+    With no token configured (loopback/local mode) every request passes
+    through. With a token, guarded prefixes require
+    ``Authorization: Bearer <token>``; the comparison is constant-time so the
+    token cannot be probed byte-by-byte.
+    """
+
+    def __init__(self, app: ASGIApp, auth_token: str | None) -> None:
+        self._app = app
+        self._expected = f"Bearer {auth_token}".encode() if auth_token else None
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            self._expected is None
+            or scope["type"] != "http"
+            or not scope["path"].startswith(GUARDED_PREFIXES)
+        ):
+            await self._app(scope, receive, send)
+            return
+
+        headers = dict(scope.get("headers") or [])
+        provided = headers.get(b"authorization", b"")
+        if not hmac.compare_digest(provided, self._expected):
+            response = JSONResponse(
+                {"detail": "Missing or invalid bearer token"},
+                status_code=401,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+            await response(scope, receive, send)
+            return
+
+        await self._app(scope, receive, send)
 
 
 def require_auth_for_public_bind(host: str, auth_token: str | None) -> None:
@@ -132,6 +174,10 @@ def create_hosted_app(config: BasicMemoryConfig, *, ui_dist: Path | None = None)
                 yield
 
     api_app.router.lifespan_context = hosted_lifespan
+
+    # Auth first (outermost): unauthenticated requests never reach routing.
+    if config.auth_token is not None:
+        api_app.add_middleware(BearerAuthMiddleware, auth_token=config.auth_token)
 
     api_app.router.routes.append(
         Route(

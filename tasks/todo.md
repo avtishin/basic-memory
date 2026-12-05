@@ -23,7 +23,7 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
     `src/basic_memory/api/app.py`, placeholder static handling, tests
   - Dependencies: 1 · Size: M
 
-- [ ] Task 3: API auth middleware on `/v2` + `/proxy`
+- [x] Task 3: API auth middleware on `/v2` + `/proxy`
   - Acceptance: with token set, requests without/with wrong Bearer → 401 (constant-time
     compare); with correct token → normal responses; static UI + login exempt; without token
     (loopback mode) no auth required; MCP mount path not double-guarded by this middleware.
