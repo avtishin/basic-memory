@@ -408,6 +408,7 @@ See `.claude/commands/release/release.md` (and `beta.md`, `release-check.md`, `c
 **Local Commands:**
 - Check sync status: `basic-memory status`
 - Doctor check (file <-> DB loop): `basic-memory doctor`
+- Hosted server (REST API + MCP + web UI in one process): `basic-memory serve` — fails closed on non-loopback binds without `BASIC_MEMORY_AUTH_TOKEN`; see `docs/hosted-deployment.md`
 - Import from Claude: `basic-memory import claude conversations`
 - Import from ChatGPT: `basic-memory import chatgpt`
 - Import from Memory JSON: `basic-memory import memory-json`

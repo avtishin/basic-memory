@@ -138,6 +138,54 @@ async def test_mcp_handshake_with_token_in_hosted_mode(app: FastAPI, app_config)
 
 
 @pytest.mark.asyncio
+async def test_hosted_mode_tool_call_end_to_end(app: FastAPI, app_config, monkeypatch):
+    """Full hosted mode: external MCP client with token calls a real tool.
+
+    The tool call crosses both auth layers: the FastMCP verifier on /mcp and,
+    inside the process, the bearer middleware on /v2 — the in-process ASGI
+    client must inject the configured token for the hop to succeed.
+    """
+    import basic_memory.config as config_module
+    from basic_memory.config import ConfigManager
+
+    monkeypatch.setenv("BASIC_MEMORY_AUTH_TOKEN", "seam-secret")
+    monkeypatch.setattr(config_module, "_CONFIG_CACHE", None)
+    monkeypatch.setattr(config_module, "_CONFIG_MTIME", None)
+    monkeypatch.setattr(config_module, "_CONFIG_SIZE", None)
+
+    with _hosted(app, ConfigManager().config) as hosted:
+        async with hosted.router.lifespan_context(hosted):
+            async with AsyncClient(
+                transport=ASGITransport(app=hosted), base_url="http://hosted"
+            ) as client:
+                init_response = await _mcp_initialize(client, token="seam-secret")
+                assert init_response.status_code == 200, init_response.text
+                session_headers = {
+                    **MCP_HEADERS,
+                    "Authorization": "Bearer seam-secret",
+                    "mcp-session-id": init_response.headers["mcp-session-id"],
+                }
+                await client.post(
+                    "/mcp",
+                    headers=session_headers,
+                    json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+                )
+                call_response = await client.post(
+                    "/mcp",
+                    headers=session_headers,
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 3,
+                        "method": "tools/call",
+                        "params": {"name": "bm_project_list", "arguments": {}},
+                    },
+                )
+                assert call_response.status_code == 200, call_response.text
+                assert '"isError":true' not in call_response.text.replace(" ", "")
+                assert "401" not in call_response.text
+
+
+@pytest.mark.asyncio
 async def test_mcp_handshake_through_composed_lifespan(hosted_app: FastAPI):
     """A real MCP initialize + tools/list over /mcp proves the lifespan composition.
 

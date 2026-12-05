@@ -192,8 +192,17 @@ def create_hosted_app(config: BasicMemoryConfig, *, ui_dist: Path | None = None)
     api_app.router.lifespan_context = hosted_lifespan
 
     # Auth first (outermost): unauthenticated requests never reach routing.
+    # add_middleware() refuses once the app has served a request (stack built),
+    # which happens under pytest where one process reuses the shared app — so
+    # insert into user_middleware directly and drop the built stack; Starlette
+    # rebuilds it lazily with the new middleware included.
     if config.auth_token is not None:
-        api_app.add_middleware(BearerAuthMiddleware, auth_token=config.auth_token)
+        from starlette.middleware import Middleware
+
+        api_app.user_middleware.insert(
+            0, Middleware(BearerAuthMiddleware, auth_token=config.auth_token)
+        )
+        api_app.middleware_stack = None
 
     api_app.router.routes.append(
         Route(
