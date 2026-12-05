@@ -98,7 +98,7 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
   - Files: `ui/src/screens/` Shell/Project stubs, client methods
   - Dependencies: 9 · Size: M
 
-- [ ] Task 11: Folder tree + note list
+- [x] Task 11: Folder tree + note list
   - Acceptance: folder tree mirrors on-disk layout (directory router); selecting a folder lists
     its notes with titles; selecting a note opens the note route.
   - Verify: `just ui-check`; manual
