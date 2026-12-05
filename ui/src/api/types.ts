@@ -34,3 +34,18 @@ export interface DirectoryListResponse {
   total: number;
   has_more: boolean;
 }
+
+export interface EntityResponse {
+  external_id: string;
+  id: number;
+  title: string;
+  note_type: string;
+  content_type: string;
+  permalink?: string | null;
+  file_path: string;
+  content?: string | null;
+}
+
+export interface WriteNoteResult {
+  kind: "created" | "updated";
+}
