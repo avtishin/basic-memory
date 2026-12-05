@@ -155,6 +155,22 @@ def create_hosted_app(config: BasicMemoryConfig, *, ui_dist: Path | None = None)
     from basic_memory.api.app import app as api_app
     from basic_memory.mcp.server import mcp as mcp_server
 
+    if config.auth_token is not None:
+        from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
+
+        # Trigger: hosted mode with BASIC_MEMORY_AUTH_TOKEN set.
+        # Why: /mcp must reject unauthenticated MCP clients; the API middleware
+        #      does not cover the mount (FastMCP owns its auth stack).
+        # Outcome: http_app() wires RequireAuthMiddleware; tokenless requests 401.
+        mcp_server.auth = StaticTokenVerifier(
+            tokens={
+                config.auth_token: {
+                    "client_id": "hosted-owner",
+                    "scopes": [],
+                }
+            }
+        )
+
     mcp_app = mcp_server.http_app(
         path="/",
         transport="streamable-http",
