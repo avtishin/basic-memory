@@ -5,6 +5,7 @@ the REST API at /v2, and a real MCP streamable-HTTP handshake at /mcp with the
 composed API+MCP lifespan running — the same seam the auth tasks (3-5) extend.
 """
 
+import contextlib
 from collections.abc import AsyncGenerator, Generator
 
 import pytest
@@ -13,6 +14,8 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from basic_memory.api.hosted import create_hosted_app
+from basic_memory.config_models import BasicMemoryConfig
+import basic_memory.mcp.server as mcp_server_module
 
 MCP_HEADERS = {
     "Accept": "application/json, text/event-stream",
@@ -20,26 +23,34 @@ MCP_HEADERS = {
 }
 
 
-@pytest.fixture
-def hosted_app(app: FastAPI, app_config) -> Generator[FastAPI, None, None]:
-    """Extend the shared API app with the hosted mounts, restoring it afterwards.
+@contextlib.contextmanager
+def _hosted(app: FastAPI, config: BasicMemoryConfig):
+    """Run create_hosted_app and undo every mutation of the shared globals.
 
-    create_hosted_app mutates the module-level FastAPI instance (mounts, wrapped
-    lifespan, auth middleware); one pytest process reuses that instance across
-    tests, so the mutation must not leak.
+    The hosted assembly mutates the module-level FastAPI instance (mounts,
+    wrapped lifespan, auth middleware) and, in token mode, the module-level
+    FastMCP instance's auth provider; one pytest process reuses both across
+    tests, so nothing may leak.
     """
     routes_before = list(app.router.routes)
     lifespan_before = app.router.lifespan_context
     middleware_before = list(app.user_middleware)
     stack_before = app.middleware_stack
-    hosted = create_hosted_app(app_config, ui_dist=None)
+    mcp_auth_before = mcp_server_module.mcp.auth
     try:
-        yield hosted
+        yield create_hosted_app(config, ui_dist=None)
     finally:
         app.router.routes[:] = routes_before
         app.router.lifespan_context = lifespan_before
         app.user_middleware[:] = middleware_before
         app.middleware_stack = stack_before
+        mcp_server_module.mcp.auth = mcp_auth_before
+
+
+@pytest.fixture
+def hosted_app(app: FastAPI, app_config) -> Generator[FastAPI, None, None]:
+    with _hosted(app, app_config) as hosted:
+        yield hosted
 
 
 @pytest_asyncio.fixture
@@ -63,35 +74,67 @@ async def test_v2_api_served_by_hosted_app(hosted_client: AsyncClient):
     assert response.status_code == 200
 
 
+async def _mcp_initialize(client: AsyncClient, token: str | None = None):
+    headers = dict(MCP_HEADERS)
+    if token is not None:
+        headers["Authorization"] = f"Bearer {token}"
+    return await client.post(
+        "/mcp",
+        headers=headers,
+        json={
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "hosted-seam-test", "version": "0"},
+            },
+        },
+    )
+
+
 @pytest.mark.asyncio
 async def test_v2_requires_token_in_hosted_mode(app: FastAPI, app_config):
     """With BASIC_MEMORY_AUTH_TOKEN set, /v2 rejects missing/wrong tokens."""
     token_config = app_config.model_copy(update={"auth_token": "seam-secret"})
-    routes_before = list(app.router.routes)
-    lifespan_before = app.router.lifespan_context
-    middleware_before = list(app.user_middleware)
-    stack_before = app.middleware_stack
-    try:
-        hosted = create_hosted_app(token_config, ui_dist=None)
+    with _hosted(app, token_config) as hosted:
         async with AsyncClient(
             transport=ASGITransport(app=hosted), base_url="http://hosted"
         ) as client:
             assert (await client.get("/v2/projects/")).status_code == 401
-            wrong = await client.get(
-                "/v2/projects/", headers={"Authorization": "Bearer wrong"}
-            )
+            wrong = await client.get("/v2/projects/", headers={"Authorization": "Bearer wrong"})
             assert wrong.status_code == 401
-            ok = await client.get(
-                "/v2/projects/", headers={"Authorization": "Bearer seam-secret"}
-            )
+            ok = await client.get("/v2/projects/", headers={"Authorization": "Bearer seam-secret"})
             assert ok.status_code == 200
             # Placeholder page stays open so the login screen can load.
             assert (await client.get("/")).status_code == 200
-    finally:
-        app.router.routes[:] = routes_before
-        app.router.lifespan_context = lifespan_before
-        app.user_middleware[:] = middleware_before
-        app.middleware_stack = stack_before
+
+
+@pytest.mark.asyncio
+async def test_mcp_rejects_missing_and_wrong_token(app: FastAPI, app_config):
+    """With a token configured, /mcp rejects unauthenticated MCP requests."""
+    token_config = app_config.model_copy(update={"auth_token": "seam-secret"})
+    with _hosted(app, token_config) as hosted:
+        async with AsyncClient(
+            transport=ASGITransport(app=hosted), base_url="http://hosted"
+        ) as client:
+            assert (await _mcp_initialize(client)).status_code == 401
+            assert (await _mcp_initialize(client, token="wrong")).status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_mcp_handshake_with_token_in_hosted_mode(app: FastAPI, app_config):
+    """The full hosted mode: MCP handshake succeeds with the configured token."""
+    token_config = app_config.model_copy(update={"auth_token": "seam-secret"})
+    with _hosted(app, token_config) as hosted:
+        async with hosted.router.lifespan_context(hosted):
+            async with AsyncClient(
+                transport=ASGITransport(app=hosted), base_url="http://hosted"
+            ) as client:
+                init_response = await _mcp_initialize(client, token="seam-secret")
+                assert init_response.status_code == 200, init_response.text
+                assert '"serverInfo"' in init_response.text
 
 
 @pytest.mark.asyncio
@@ -107,20 +150,7 @@ async def test_mcp_handshake_through_composed_lifespan(hosted_app: FastAPI):
         ) as client:
             # No trailing slash on purpose: the exact-path shim must avoid the
             # 307 Starlette would otherwise answer, which MCP clients don't follow.
-            init_response = await client.post(
-                "/mcp",
-                headers=MCP_HEADERS,
-                json={
-                    "jsonrpc": "2.0",
-                    "id": 1,
-                    "method": "initialize",
-                    "params": {
-                        "protocolVersion": "2025-06-18",
-                        "capabilities": {},
-                        "clientInfo": {"name": "hosted-seam-test", "version": "0"},
-                    },
-                },
-            )
+            init_response = await _mcp_initialize(client)
             assert init_response.status_code == 200, init_response.text
             session_id = init_response.headers.get("mcp-session-id")
             assert session_id, "streamable-http must return a session id"

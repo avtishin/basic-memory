@@ -31,7 +31,7 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
   - Files: middleware module, wiring in combined app, tests
   - Dependencies: 2 · Size: S
 
-- [ ] Task 4: FastMCP token verifier on `/mcp`
+- [x] Task 4: FastMCP token verifier on `/mcp`
   - Acceptance: with token set, MCP requests without/with wrong token → 401; with token →
     initialize + tool list succeed; without token (loopback) unchanged.
   - Verify: test-int MCP handshake with and without Authorization header
