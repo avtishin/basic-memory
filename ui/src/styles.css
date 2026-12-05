@@ -1,0 +1,45 @@
+/** Shared dark theme, matching the approved mockups in tasks/mockups/. */
+:root {
+  --bg: #0b0d10;
+  --sidebar: #0e1114;
+  --panel: #12151a;
+  --panel-2: #171b21;
+  --border: #23282f;
+  --text: #e6e9ee;
+  --text-dim: #8b93a1;
+  --accent: #4f8cff;
+  --accent-soft: rgba(79, 140, 255, 0.14);
+  --tag: #7c8db5;
+  --danger: #e5534b;
+  --radius: 10px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font:
+    14px/1.5 -apple-system,
+    "SF Pro Text",
+    Inter,
+    "Segoe UI",
+    sans-serif;
+}
+
+#root {
+  height: 100vh;
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+input,
+textarea {
+  font: inherit;
+}

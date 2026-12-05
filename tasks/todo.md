@@ -82,7 +82,7 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
   - Files: `tasks/mockups/*.html`
   - Dependencies: none (can run during Phase 1) · Size: S
 
-- [ ] Task 9: `ui/` scaffold + typed API client + login
+- [x] Task 9: `ui/` scaffold + typed API client + login
   - Acceptance: Vite+React+TS strict app in `ui/`; dev proxy to local `serve`; single typed
     fetch client (token from login, Bearer on every call, global 401 → login); login screen
     stores token in localStorage, wrong token shows error, reload keeps session; lint tool
