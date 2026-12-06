@@ -414,6 +414,8 @@ See `.claude/commands/release/release.md` (and `beta.md`, `release-check.md`, `c
 - Import from ChatGPT: `basic-memory import chatgpt`
 - Import from Memory JSON: `basic-memory import memory-json`
 - Tool access: `basic-memory tool` (provides CLI access to MCP tools)
+- Connect an agent host to a hosted instance: `basic-memory install remote --agent <claude-code|kimi-code|codex> --url <.../mcp>` (`--status` for a read-only report); see `docs/connecting-agents.md`
+- Skills library: `basic-memory skills push|pull|list` — skills as notes in the `skills` project, materialized per agent host; see `spec/SPEC-skills-library.md`
 
 **Config Management:**
 - List all settings (effective values, env overrides marked): `basic-memory config list`
