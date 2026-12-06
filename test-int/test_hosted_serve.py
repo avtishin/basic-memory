@@ -109,6 +109,8 @@ async def test_v2_requires_token_in_hosted_mode(app: FastAPI, app_config):
             assert ok.status_code == 200
             # Placeholder page stays open so the login screen can load.
             assert (await client.get("/")).status_code == 200
+            # The API schema surface is guarded too.
+            assert (await client.get("/openapi.json")).status_code == 401
 
 
 @pytest.mark.asyncio

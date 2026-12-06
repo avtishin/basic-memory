@@ -10,7 +10,7 @@ from loguru import logger
 from basic_memory.cli.app import app
 from basic_memory.cli.auto_update import AutoUpdateResult, AutoUpdateStatus, run_auto_update
 from basic_memory.config import ConfigManager, init_mcp_logging
-from basic_memory.utils import is_loopback_host  # noqa: F401  (re-exported for tests)
+from basic_memory.utils import is_loopback_host
 
 
 class _DeferredMcpServer:

@@ -47,7 +47,10 @@ export interface EntityResponse {
 }
 
 export interface WriteNoteResult {
-  kind: "created" | "updated";
+  // Discriminated union from the server: only created/updated are success;
+  // the rest arrive with HTTP 200 and must be surfaced as errors by callers.
+  kind: "created" | "updated" | "already_exists" | "locked" | "target_moved" | "revision_conflict";
+  entity?: EntityResponse;
 }
 
 export interface SearchResult {

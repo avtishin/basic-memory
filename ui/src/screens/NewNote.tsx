@@ -48,13 +48,24 @@ export function NewNote() {
     setBusy(true);
     setError(null);
     try {
-      await saveNote(project.external_id, {
-        title: title.trim(),
-        directory: folder,
-        // Let the server derive the file name from the title.
-        file_name: "",
-        content: body || `# ${title.trim()}\n`,
-      });
+      const result = await saveNote(
+        project.external_id,
+        {
+          title: title.trim(),
+          directory: folder,
+          content: body || `# ${title.trim()}\n`,
+        },
+        false, // create, never overwrite an existing note silently
+      );
+      if (result.kind !== "created") {
+        setError(
+          result.kind === "already_exists"
+            ? "A note with this title already exists in that folder."
+            : `Create did not land: ${result.kind.replace("_", " ")}`,
+        );
+        setBusy(false);
+        return;
+      }
       navigate(`/p/${encodeURIComponent(projectName!)}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Create failed");
@@ -67,20 +78,20 @@ export function NewNote() {
       <div style={{ color: "var(--text-dim)", fontSize: 12.5 }}>Home › {projectName} › New note</div>
       <h1 style={{ fontSize: 20, fontWeight: 650, margin: "4px 0 20px" }}>New note</h1>
 
-      <label style={{ display: "block", fontSize: 12, color: "var(--text-dim)", marginBottom: 6 }}>
+      <label htmlFor="nn-title" style={{ display: "block", fontSize: 12, color: "var(--text-dim)", marginBottom: 6 }}>
         Title
       </label>
-      <input
+      <input id="nn-title"
         style={{ ...input, marginBottom: 14 }}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         autoFocus
       />
 
-      <label style={{ display: "block", fontSize: 12, color: "var(--text-dim)", marginBottom: 6 }}>
+      <label htmlFor="nn-folder" style={{ display: "block", fontSize: 12, color: "var(--text-dim)", marginBottom: 6 }}>
         Folder
       </label>
-      <select
+      <select id="nn-folder"
         style={{ ...input, marginBottom: 14 }}
         value={folder}
         onChange={(e) => setFolder(e.target.value)}
@@ -92,10 +103,10 @@ export function NewNote() {
         ))}
       </select>
 
-      <label style={{ display: "block", fontSize: 12, color: "var(--text-dim)", marginBottom: 6 }}>
+      <label htmlFor="nn-body" style={{ display: "block", fontSize: 12, color: "var(--text-dim)", marginBottom: 6 }}>
         Body (markdown)
       </label>
-      <textarea
+      <textarea id="nn-body"
         style={{ ...input, minHeight: 240, font: '13px/1.7 ui-monospace, "SF Mono", Menlo, monospace' }}
         value={body}
         onChange={(e) => setBody(e.target.value)}

@@ -48,6 +48,20 @@ export function clearToken(): void {
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await request(path, init);
+  if (response.status === 204) {
+    return undefined as T;
+  }
+  return (await response.json()) as T;
+}
+
+/** Text sibling of apiFetch: same auth/401 handling for non-JSON responses. */
+export async function apiFetchText(path: string, init: RequestInit = {}): Promise<string> {
+  const response = await request(path, init);
+  return response.text();
+}
+
+async function request(path: string, init: RequestInit): Promise<Response> {
   const token = getToken();
   const headers = new Headers(init.headers);
   if (token) {
@@ -68,10 +82,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     const detail = await response.text().catch(() => response.statusText);
     throw new ApiError(response.status, detail || `HTTP ${response.status}`);
   }
-  if (response.status === 204) {
-    return undefined as T;
-  }
-  return (await response.json()) as T;
+  return response;
 }
 
 /** Validate a token by calling a guarded endpoint; used by the login screen. */
