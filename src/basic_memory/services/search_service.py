@@ -197,6 +197,14 @@ def prepare_search_query(query: SearchQuery) -> PreparedSearchQuery | None:
         if query.after_date
         else None
     )
+    if after_date is not None and after_date.tzinfo is None:
+        # Naive timestamps mean local wall-clock time — what datetime.now()
+        # and CLI users produce. Stored updated_at values are tz-aware, and
+        # SQLite's datetime() reads a naive parameter as UTC, shifting the
+        # filter by the local offset (east of UTC, "since an hour ago"
+        # excluded notes written seconds earlier). astimezone() on a naive
+        # value assumes local time and yields the correct instant.
+        after_date = after_date.astimezone(timezone.utc)
 
     # Merge structured metadata filters (explicit + convenience fields).
     metadata_filters: Optional[Dict[str, Any]] = None
