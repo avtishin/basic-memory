@@ -450,3 +450,53 @@ class TestStatus:
         CliRunner().invoke(cli_app, ["install", "remote", "--status"])
         assert not (home / ".kimi-code").exists()
         assert not (home / ".claude").exists()
+
+
+class TestCaptureHooks:
+    def test_kimi_capture_hooks_appended_and_idempotent(self):
+        import tomllib
+
+        from basic_memory.cli.commands.install_remote import (
+            CAPTURE_HOOK_MARKER,
+            upsert_kimi_hook,
+        )
+
+        once = upsert_kimi_hook("")
+        parsed = tomllib.loads(once)
+        events = [h["event"] for h in parsed["hooks"]]
+        assert events.count("SessionEnd") == 1
+        assert events.count("PreCompact") == 1
+        assert events.count("SessionStart") == 1
+        assert any(CAPTURE_HOOK_MARKER in h["command"] for h in parsed["hooks"])
+        assert upsert_kimi_hook(once) == once
+
+    def test_kimi_upgrade_adds_capture_to_legacy_install(self):
+        """A config with only the old SessionStart hook gains the capture hooks."""
+        from basic_memory.cli.commands.install_remote import (
+            CAPTURE_HOOK_MARKER,
+            HOOK_MARKER,
+            upsert_kimi_hook,
+        )
+
+        legacy = f'[[hooks]]\nevent = "SessionStart"\ncommand = "echo x # {HOOK_MARKER}"\n'
+        upgraded = upsert_kimi_hook(legacy)
+        assert CAPTURE_HOOK_MARKER in upgraded
+        assert upgraded.count("SessionStart") == 1
+
+    def test_claude_pre_compact_capture_added(self):
+        from basic_memory.cli.commands.install_remote import (
+            CAPTURE_HOOK_MARKER,
+            upsert_claude_hook,
+        )
+
+        merged = upsert_claude_hook({})
+        pre_compact = merged["hooks"]["PreCompact"]
+        commands = [h["command"] for e in pre_compact for h in e["hooks"]]
+        assert any(CAPTURE_HOOK_MARKER in c for c in commands)
+        assert upsert_claude_hook(merged) == merged
+
+    def test_kimi_session_start_mentions_spool(self):
+        from basic_memory.cli.commands.install_remote import SESSION_HOOK_COMMAND
+
+        assert "session-spool.jsonl" in SESSION_HOOK_COMMAND
+        assert "Uncaptured sessions" in SESSION_HOOK_COMMAND
