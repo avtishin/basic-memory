@@ -153,5 +153,5 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
   - Files: `Dockerfile`, `justfile`, `docs/`, `AGENTS.md`
   - Dependencies: 13, 14, 15, 16 · Size: M
 
-- [ ] **Checkpoint D (complete):** all SPEC-web-ui success criteria verified via the manual
+- [x] **Checkpoint D (complete):** all SPEC-web-ui success criteria verified via the manual
   checklist; `just fast-check` + touched suites + `just package-check` green; ready for /review.
