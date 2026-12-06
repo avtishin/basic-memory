@@ -197,3 +197,11 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
   - Dependencies: 22 · Size: M
 
 - [x] **Checkpoint E:** V2 success criteria from both specs verified; suites green; PR updated.
+
+## Phase 5 — V2 reversals (spec/SPEC-v2-reversals.md)
+
+- [x] Task 24: hooks by default (`--hooks/--no-hooks`, default on) — 30/30 install tests
+- [x] Task 25: multi-file skills (folder push/pull; md companions as notes, other text byte-identical via companion wrapping; binary rejected) — seam tests green
+- [x] Task 26: skill-forge V1 (bundled memory-skill-forge skill, drafts/ convention, `bm skills promote`, drafts excluded from pull, packaging wired: wheel force-include, openclaw manifest, README/AGENTS lists) — 56/56 dist tests
+
+- [x] **Checkpoint F:** reversals implemented; suites green.

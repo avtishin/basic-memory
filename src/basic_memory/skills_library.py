@@ -98,3 +98,38 @@ def host_skills_dir(agent: str) -> Path:
             f"unknown agent '{agent}'; supported: {', '.join(sorted(HOST_SKILLS_DIRS))}"
         )
     return Path.home().joinpath(*parts)
+
+
+DRAFTS_DIR = "drafts"
+
+_MARKDOWN_SUFFIXES = {".md", ".markdown"}
+
+
+def content_type_for(relative_path: str) -> str:
+    """MIME type for a skill file: markdown notes vs plain-text companions."""
+    suffix = Path(relative_path).suffix.lower()
+    return "text/markdown" if suffix in _MARKDOWN_SUFFIXES else "text/plain"
+
+
+def collect_skill_files(root: Path) -> dict[str, str]:
+    """Read a local skill folder into {relative_path: text_content}.
+
+    The folder must contain SKILL.md (the skill contract). Skills are
+    text-only in this version: a binary companion fails loudly instead of
+    being silently dropped or corrupted.
+    """
+    if not (root / "SKILL.md").is_file():
+        raise SkillNoteError(f"{root} has no SKILL.md — not a skill folder")
+    files: dict[str, str] = {}
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        relative = path.relative_to(root).as_posix()
+        try:
+            files[relative] = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError as error:
+            raise SkillNoteError(
+                f"skill file '{relative}' is binary; multi-file skills are text-only"
+            ) from error
+    parse_skill_note(files["SKILL.md"])
+    return files

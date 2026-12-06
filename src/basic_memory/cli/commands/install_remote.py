@@ -464,9 +464,9 @@ def install_remote(
         help="BASIC_MEMORY_AUTH_TOKEN value. Omit to reference the env var instead (kimi-code).",
     ),
     hooks: bool = typer.Option(
-        False,
-        "--hooks",
-        help="Also install a SessionStart hook reminding the agent to use memory",
+        True,
+        "--hooks/--no-hooks",
+        help="Install a SessionStart hook reminding the agent to use memory (default: on)",
     ),
     dry_run: bool = typer.Option(False, "--dry-run", help="Print the plan without writing"),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt"),
