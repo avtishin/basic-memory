@@ -18,6 +18,7 @@ memory-start/SKILL.md           # A new user's first session: save, see, get bac
 memory-onboarding/SKILL.md      # Guided setup of a new knowledge system (references/, evals/)
 memory-ci-capture/SKILL.md      # Internal: CI-only prompt, marked `metadata.internal`, never published
 memory-schema/SKILL.md          # Schema lifecycle (discover, infer, validate, drift)
+memory-skill-forge/SKILL.md     # Draft new skills from memory patterns; humans promote from drafts/
 memory-reflect/SKILL.md         # Sleep-time memory consolidation
 memory-notes/SKILL.md           # Note writing patterns and knowledge graph design
 memory-okf/SKILL.md             # Prepare a project for OKF export; local export and check

@@ -20,10 +20,12 @@ from basic_memory.mcp.async_client import get_client
 from basic_memory.mcp.project_context import get_active_project
 from basic_memory.skills_library import (
     DEFAULT_SKILLS_PROJECT,
+    DRAFTS_DIR,
     HOST_SKILLS_DIRS,
     MANAGED_MARKER,
     SkillNote,
     SkillNoteError,
+    collect_skill_files,
     host_skills_dir,
     is_managed_skill_file,
     parse_skill_note,
@@ -62,26 +64,232 @@ async def fetch_project_skills(
     return skills
 
 
-async def push_skill(client: AsyncClient, project_external_id: str, content: str) -> str:
-    """Adopt a local SKILL.md document into the skills project. Returns the name."""
-    skill = parse_skill_note(content)
+async def _write_skill_file(
+    client: AsyncClient,
+    project_external_id: str,
+    *,
+    title: str,
+    directory: str,
+    file_name: str,
+    content: str,
+    as_note: bool,
+) -> str:
+    # Only SKILL.md is a real note. Companions ride as text/plain so the
+    # canonical note preparation does not inject frontmatter into them —
+    # a pulled skill folder must reproduce the pushed bytes exactly.
     response = await client.post(
         f"/v2/projects/{project_external_id}/knowledge/write",
         json={
             "note": {
-                "title": skill.name,
-                "directory": skill_note_directory(skill.name),
-                "file_name": "SKILL.md",
+                "title": title,
+                "directory": directory,
+                "file_name": file_name,
                 "content": content,
+                "content_type": "text/markdown" if as_note else "text/plain",
             },
             "overwrite": True,
         },
     )
     response.raise_for_status()
-    kind = response.json().get("kind")
+    return response.json().get("kind")
+
+
+async def push_skill(
+    client: AsyncClient,
+    project_external_id: str,
+    content: str,
+    directory_override: str | None = None,
+) -> str:
+    """Adopt a local SKILL.md document into the skills project. Returns the name.
+
+    directory_override targets a non-default folder (e.g. drafts/<name> for
+    skill-forge candidates).
+    """
+    skill = parse_skill_note(content)
+    directory = directory_override or skill_note_directory(skill.name)
+    kind = await _write_skill_file(
+        client,
+        project_external_id,
+        title=skill.name,
+        directory=directory,
+        file_name="SKILL.md",
+        content=content,
+        as_note=True,
+    )
     if kind not in ("created", "updated"):
         raise SkillNoteError(f"push did not land: {kind}")
     return skill.name
+
+
+# Non-markdown companions ride inside a markdown note: the canonical write
+# endpoint only accepts notes, so the original path travels in frontmatter
+# and the exact bytes in the body. Materialization unwraps them verbatim.
+COMPANION_PATH_KEY = "x-companion-path"
+
+
+def wrap_companion(relative: str, content: str) -> str:
+    return f"---\n{COMPANION_PATH_KEY}: {relative}\n---\n{content}"
+
+
+def unwrap_companion(note_content: str) -> tuple[str, str] | None:
+    """Return (original_path, original_bytes) for a companion note, else None."""
+    if not note_content.startswith("---\n"):
+        return None
+    parts = note_content.split("---\n", 2)
+    if len(parts) != 3:
+        return None
+    for line in parts[1].splitlines():
+        if line.startswith(f"{COMPANION_PATH_KEY}:"):
+            return line.split(":", 1)[1].strip(), parts[2]
+    return None
+
+
+async def push_skill_folder(client: AsyncClient, project_external_id: str, root: Path) -> str:
+    """Adopt a whole skill folder (SKILL.md + text companions). Returns the name.
+
+    SKILL.md and .md companions are canonical notes (the write path may add
+    title/type/permalink to their frontmatter, like any note). Other text
+    files are wrapped as companion notes and round-trip byte-identically.
+    """
+    files = collect_skill_files(root)
+    skill = parse_skill_note(files["SKILL.md"])
+    for relative, content in files.items():
+        is_note = relative == "SKILL.md" or relative.endswith((".md", ".markdown"))
+        stored = content if is_note else wrap_companion(relative, content)
+        file_name = Path(relative).name if is_note else f"{Path(relative).name}.md"
+        parent = Path(relative).parent.as_posix()
+        directory = skill.name if parent == "." else f"{skill.name}/{parent}"
+        kind = await _write_skill_file(
+            client,
+            project_external_id,
+            title=f"{skill.name}/{relative}" if relative != "SKILL.md" else skill.name,
+            directory=directory,
+            file_name=file_name,
+            content=stored,
+            as_note=True,
+        )
+        if kind not in ("created", "updated"):
+            raise SkillNoteError(f"push of '{relative}' did not land: {kind}")
+    return skill.name
+
+
+async def _list_files_under(
+    client: AsyncClient, project_external_id: str, dir_name: str
+) -> dict[str, str]:
+    """{file_path: external_id} for every file under a directory, recursively."""
+    response = await client.get(
+        f"/v2/projects/{project_external_id}/directory/list",
+        params={"dir_name": dir_name, "depth": 10, "page_size": 200},
+    )
+    if response.status_code == 404:
+        return {}
+    response.raise_for_status()
+    return {
+        node["file_path"]: node["external_id"]
+        for node in response.json()["nodes"]
+        if node.get("type") == "file"
+    }
+
+
+async def _read_resource(client: AsyncClient, project_external_id: str, entity_id: str) -> str:
+    response = await client.get(f"/v2/projects/{project_external_id}/resource/{entity_id}")
+    response.raise_for_status()
+    return response.text
+
+
+async def skill_trees(client: AsyncClient, project_external_id: str) -> dict[str, dict[str, str]]:
+    """Top-level skills as {name: {relative_path: content}}; drafts excluded."""
+    response = await client.get(
+        f"/v2/projects/{project_external_id}/directory/list",
+        params={"dir_name": "/", "depth": 1, "page_size": 200},
+    )
+    response.raise_for_status()
+    trees: dict[str, dict[str, str]] = {}
+    for node in response.json()["nodes"]:
+        if node.get("type") != "directory":
+            continue
+        name = node["name"]
+        if name == DRAFTS_DIR:
+            continue
+        files = await _list_files_under(client, project_external_id, node["directory_path"])
+        tree: dict[str, str] = {}
+        for file_path, entity_id in files.items():
+            relative = file_path[len(name) + 1 :] if file_path.startswith(name + "/") else file_path
+            tree[relative] = await _read_resource(client, project_external_id, entity_id)
+        if "SKILL.md" in tree:
+            trees[name] = tree
+    return trees
+
+
+async def draft_skill_names(client: AsyncClient, project_external_id: str) -> list[str]:
+    """Names of draft skills under drafts/ (skill-forge candidates)."""
+    response = await client.get(
+        f"/v2/projects/{project_external_id}/directory/list",
+        params={"dir_name": f"/{DRAFTS_DIR}", "depth": 2, "page_size": 200},
+    )
+    # A missing drafts folder is the normal state before the first forge run;
+    # the directory endpoint reports it as 404 or 422 depending on the path form.
+    if response.status_code in (404, 422):
+        return []
+    response.raise_for_status()
+    names = {
+        node["file_path"].split("/")[1]
+        for node in response.json()["nodes"]
+        if node.get("type") == "file" and node.get("file_path", "").endswith("SKILL.md")
+    }
+    return sorted(names)
+
+
+async def promote_draft(client: AsyncClient, project_external_id: str, name: str) -> None:
+    """The human gate: move drafts/<name> to <name>, making it a real skill."""
+    response = await client.post(
+        f"/v2/projects/{project_external_id}/knowledge/move-directory",
+        json={"source_directory": f"{DRAFTS_DIR}/{name}", "destination_directory": name},
+    )
+    response.raise_for_status()
+
+
+def materialize_trees(trees: dict[str, dict[str, str]], target_dir: Path) -> dict[str, str]:
+    """Write skill trees into a host directory. Returns name -> outcome.
+
+    Managed-ness is decided by the SKILL.md marker; companion files in a
+    managed skill folder are overwritten freely, an unmanaged folder is a
+    conflict and stays untouched.
+    """
+    outcomes: dict[str, str] = {}
+    for name, files in sorted(trees.items()):
+        skill_dir = target_dir / name
+        skill_md = skill_dir / "SKILL.md"
+        if (
+            skill_dir.exists()
+            and skill_md.is_file()
+            and not is_managed_skill_file(skill_md.read_text())
+        ):
+            outcomes[name] = "conflict"
+            continue
+        rendered: dict[str, str] = {}
+        for rel, content in files.items():
+            companion = unwrap_companion(content)
+            if companion is not None:
+                original_path, original_bytes = companion
+                rendered[original_path] = original_bytes
+            elif rel == "SKILL.md":
+                rendered[rel] = render_managed_skill_file(content)
+            else:
+                rendered[rel] = content
+        if skill_dir.exists() and all(
+            (skill_dir / rel).is_file() and (skill_dir / rel).read_text() == content
+            for rel, content in rendered.items()
+        ):
+            outcomes[name] = "unchanged"
+            continue
+        existed = skill_dir.exists()
+        for rel, content in rendered.items():
+            target = skill_dir / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content)
+        outcomes[name] = "updated" if existed else "installed"
+    return outcomes
 
 
 def materialize_skills(skills: dict[str, SkillNote], target_dir: Path) -> dict[str, str]:
@@ -167,6 +375,30 @@ def pull(
         typer.echo("Conflicts (unmanaged files left untouched): " + ", ".join(conflicts), err=True)
 
 
+@skills_app.command("promote")
+def promote(
+    name: str = typer.Argument(..., help="Draft skill name (from drafts/<name>)"),
+    project: Optional[str] = typer.Option(None, help="Skills project name"),
+) -> None:
+    """The human gate of skill-forge: promote drafts/<name> to a real skill."""
+
+    async def action(client: AsyncClient, ext: str) -> None:
+        drafts = await draft_skill_names(client, ext)
+        if name not in drafts:
+            raise SkillNoteError(
+                f"no draft named '{name}'"
+                + (f" (drafts: {', '.join(drafts)})" if drafts else " (no drafts)")
+            )
+        await promote_draft(client, ext, name)
+
+    try:
+        asyncio.run(_with_project(project, action))
+    except SkillNoteError as error:
+        typer.echo(f"Error: {error}", err=True)
+        raise typer.Exit(1)
+    typer.echo(f"Promoted '{name}'. Distribute it with: bm skills pull --agent <host>")
+
+
 @skills_app.command("list")
 def list_skills(
     project: Optional[str] = typer.Option(None, help="Skills project name"),
@@ -176,7 +408,13 @@ def list_skills(
     async def action(client: AsyncClient, ext: str):
         return await fetch_project_skills(client, ext)
 
+    async def drafts_action(client: AsyncClient, ext: str):
+        return await draft_skill_names(client, ext)
+
     skills = asyncio.run(_with_project(project, action))
+    drafts = asyncio.run(_with_project(project, drafts_action))
+    if drafts:
+        typer.echo(f"Drafts (awaiting promote): {', '.join(drafts)}")
     if not skills:
         typer.echo("No skills in the project yet. Push one: bm skills push <path>/SKILL.md")
         return

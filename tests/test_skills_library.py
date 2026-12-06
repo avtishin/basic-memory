@@ -73,3 +73,45 @@ class TestPaths:
 
     def test_marker_is_stable(self):
         assert MANAGED_MARKER in render_managed_skill_file(VALID_SKILL)
+
+
+class TestCollectSkillFiles:
+    def test_collects_folder_with_companions(self, tmp_path):
+        from basic_memory.skills_library import collect_skill_files
+
+        root = tmp_path / "my-skill"
+        (root / "references").mkdir(parents=True)
+        (root / "scripts").mkdir()
+        (root / "SKILL.md").write_text(VALID_SKILL)
+        (root / "references" / "checklist.md").write_text("# Checklist\n")
+        (root / "scripts" / "run.py").write_text("print('hi')\n")
+
+        files = collect_skill_files(root)
+        assert set(files) == {"SKILL.md", "references/checklist.md", "scripts/run.py"}
+        assert files["scripts/run.py"] == "print('hi')\n"
+
+    def test_missing_skill_md_fails(self, tmp_path):
+        from basic_memory.skills_library import collect_skill_files
+
+        root = tmp_path / "not-a-skill"
+        root.mkdir()
+        (root / "readme.md").write_text("hi")
+        with pytest.raises(SkillNoteError, match="SKILL.md"):
+            collect_skill_files(root)
+
+    def test_binary_file_rejected(self, tmp_path):
+        from basic_memory.skills_library import collect_skill_files
+
+        root = tmp_path / "my-skill"
+        root.mkdir()
+        (root / "SKILL.md").write_text(VALID_SKILL)
+        (root / "logo.png").write_bytes(b"\x89PNG\x00\xff")
+        with pytest.raises(SkillNoteError, match="binary"):
+            collect_skill_files(root)
+
+    def test_content_type_mapping(self):
+        from basic_memory.skills_library import content_type_for
+
+        assert content_type_for("SKILL.md") == "text/markdown"
+        assert content_type_for("references/a.markdown") == "text/markdown"
+        assert content_type_for("scripts/run.py") == "text/plain"

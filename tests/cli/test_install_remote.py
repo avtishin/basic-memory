@@ -351,7 +351,7 @@ class TestSessionHooks:
         parsed = tomllib.loads((home / ".kimi-code" / "config.toml").read_text())
         assert any(h["event"] == "SessionStart" for h in parsed["hooks"])
 
-    def test_no_hooks_without_flag(self, tmp_path, monkeypatch):
+    def test_hooks_installed_by_default(self, tmp_path, monkeypatch):
         from typer.testing import CliRunner
 
         from basic_memory.cli.main import app as cli_app
@@ -362,6 +362,33 @@ class TestSessionHooks:
         result = CliRunner().invoke(
             cli_app,
             ["install", "remote", "--agent", "kimi-code", "--url", "https://x/mcp", "--yes"],
+        )
+        assert result.exit_code == 0, result.output
+        import tomllib
+
+        parsed = tomllib.loads((home / ".kimi-code" / "config.toml").read_text())
+        assert any(h["event"] == "SessionStart" for h in parsed["hooks"])
+
+    def test_no_hooks_flag_skips_hook(self, tmp_path, monkeypatch):
+        from typer.testing import CliRunner
+
+        from basic_memory.cli.main import app as cli_app
+
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        result = CliRunner().invoke(
+            cli_app,
+            [
+                "install",
+                "remote",
+                "--agent",
+                "kimi-code",
+                "--url",
+                "https://x/mcp",
+                "--yes",
+                "--no-hooks",
+            ],
         )
         assert result.exit_code == 0, result.output
         assert not (home / ".kimi-code" / "config.toml").exists()

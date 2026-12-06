@@ -79,3 +79,76 @@ async def test_materialize_never_overwrites_unmanaged(client, test_project, tmp_
     outcomes = materialize_skills(skills, target)
     assert outcomes == {"deploy-checklist": "conflict"}
     assert manual.read_text() == "my hand-written skill, not managed\n"
+
+
+FOLDER_SKILL_MD = """\
+---
+name: folder-skill
+description: "A skill with companions. Use for multi-file tests."
+---
+
+# Folder Skill
+"""
+
+
+async def test_push_folder_and_pull_tree(client, test_project, tmp_path, tmp_path_factory):
+    from basic_memory.cli.commands.skills import (
+        push_skill_folder,
+        skill_trees,
+        materialize_trees,
+    )
+
+    # Outside tmp_path: that IS the test project's directory, and the write
+    # endpoint rightly refuses to shadow files that already exist on disk.
+    root = tmp_path_factory.mktemp("skill-src") / "folder-skill"
+    (root / "references").mkdir(parents=True)
+    (root / "scripts").mkdir()
+    (root / "SKILL.md").write_text(FOLDER_SKILL_MD)
+    (root / "references" / "notes.md").write_text("# Notes\n")
+    (root / "scripts" / "run.py").write_text("print('hi')\n")
+
+    pushed = await push_skill_folder(client, test_project.external_id, root)
+    assert pushed == "folder-skill"
+
+    trees = await skill_trees(client, test_project.external_id)
+    assert "SKILL.md" in trees["folder-skill"]
+
+    target = tmp_path / "host"
+    outcomes = materialize_trees(trees, target)
+    assert outcomes["folder-skill"] == "installed"
+    # Markdown companions are canonical notes: body survives, canonical
+    # frontmatter keys may be added (same contract as SKILL.md).
+    notes = (target / "folder-skill" / "references" / "notes.md").read_text()
+    assert "# Notes" in notes
+    # Non-markdown companions round-trip byte-identically.
+    assert (target / "folder-skill" / "scripts" / "run.py").read_text() == "print('hi')\n"
+    assert is_managed_skill_file((target / "folder-skill" / "SKILL.md").read_text())
+
+
+async def test_drafts_excluded_from_pull_and_promoted(client, test_project):
+    from basic_memory.cli.commands.skills import (
+        draft_skill_names,
+        promote_draft,
+        push_skill,
+        skill_trees,
+    )
+
+    draft = FOLDER_SKILL_MD.replace("folder-skill", "draft-skill").replace(
+        "drafts/draft-skill", "x"
+    )
+    # Push a draft by writing into drafts/<name>/
+    await push_skill(
+        client,
+        test_project.external_id,
+        draft,
+        directory_override="drafts/draft-skill",
+    )
+
+    assert await draft_skill_names(client, test_project.external_id) == ["draft-skill"]
+    trees = await skill_trees(client, test_project.external_id)
+    assert "draft-skill" not in trees  # drafts never materialize
+
+    await promote_draft(client, test_project.external_id, "draft-skill")
+    trees_after = await skill_trees(client, test_project.external_id)
+    assert "draft-skill" in trees_after
+    assert await draft_skill_names(client, test_project.external_id) == []
