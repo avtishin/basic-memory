@@ -91,7 +91,9 @@ def merge_kimi_mcp_config(
     """Merge the basic-memory entry into an existing mcp.json document."""
     merged = dict(config)
     raw_servers = merged.get("mcpServers")
-    servers: dict[str, object] = dict(raw_servers) if isinstance(raw_servers, dict) else {}
+    servers: dict[str, object] = (
+        {str(k): v for k, v in raw_servers.items()} if isinstance(raw_servers, dict) else {}
+    )
     servers["basic-memory"] = kimi_mcp_entry(url, token)
     merged["mcpServers"] = servers
     return merged
