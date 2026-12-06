@@ -1,0 +1,62 @@
+# Retrieval eval questions. Each entry:
+#   q: the query text as a user/agent would type it
+#   expect: titles that MUST appear in the top-5 (hit@5)
+#   not_expect (optional): titles that must NOT appear in the top-5
+# Rule: every retrieval bug fix adds its question here (see README.md).
+questions:
+  - q: "how is the hosted instance authenticated"
+    expect: ["ADR-001 Static token for hosted auth"]
+  - q: "deploy window policy"
+    expect: ["ADR-004 Deploy window policy"]
+  - q: "what database does production use"
+    expect: ["ADR-002 Postgres for production"]
+  - q: "stripe webhook failure dead letter queue"
+    expect: ["Runbook Billing Webhooks", "Session 2026-11-20 billing outage"]
+  - q: "ios crash after release rollback"
+    expect: ["Session 2026-11-25 mobile crash triage"]
+  - q: "search ranking title boost"
+    expect: ["ADR-005 Search ranking weights"]
+  - q: "how to rotate the auth token"
+    expect: ["Runbook Secret Rotation"]
+  - q: "postgres backup restore drill RPO"
+    expect: ["Runbook Postgres Backup Restore"]
+  - q: "who owns the billing pipeline"
+    expect: ["Anna Petrova"]
+  - q: "pricing tiers draft"
+    expect: ["Session 2026-11-12 pricing draft"]
+  - q: "pgvector or dedicated vector database"
+    expect: ["Research Vector Search Options"]
+  - q: "railway volume single service"
+    expect: ["Research Railway vs Fly"]
+  - q: "tokenizer change recall regression"
+    expect: ["Session 2026-12-03 search regression"]
+  - q: "canonical tag deploy versus deployment"
+    expect: ["Session 2026-10-28 tag cleanup"]
+  - q: "on-call rotation handoff"
+    expect: ["Runbook On-call Handoff"]
+  - q: "embedding model multilingual"
+    expect: ["Research Embedding Models"]
+  - q: "memory poisoning injected instructions"
+    expect: ["Session 2026-12-05 memory poisoning review"]
+  - q: "react spa versus htmx decision"
+    expect: ["ADR-003 React SPA for the web UI"]
+  - q: "kotlin multiplatform mobile codebase"
+    expect: ["Mobile App Project"]
+  - q: "incident severity 1 war room"
+    expect: ["Runbook Incident Response"]
+  # Traps: superseded/irrelevant notes must not crowd out the right answer.
+  - q: "current deploy days policy october"
+    expect: ["ADR-004 Deploy window policy"]
+    not_expect: ["Runbook Deploy Procedure"]
+  - q: "billing project status"
+    expect: ["Billing V2 Project"]
+    not_expect: ["Session 2026-11-20 billing outage"]
+  # Russian-language queries against an English-titled corpus (mixed base).
+  - q: "ротация секретов токен"
+    expect: ["Runbook Secret Rotation"]
+  - q: "дедлайн найма бэкендера финалисты"
+    expect: ["Session 2026-12-01 hiring sync"]
+  # Scratch notes are convention-only hidden; until scopes are enforced they
+  # MAY rank, but must not outrank a direct hit.
+  - q: "tag normalization idea"
+    expect: ["Session 2026-10-28 tag cleanup"]

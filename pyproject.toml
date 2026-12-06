@@ -113,6 +113,7 @@ filterwarnings = [
 ]
 markers = [
     "benchmark: Performance benchmark tests (deselect with '-m \"not benchmark\"')",
+    "eval: Retrieval-quality eval harness (deterministic, seeded corpus)",
     "slow: Slow-running tests (deselect with '-m \"not slow\"')",
     "postgres: Tests that run against Postgres backend (deselect with '-m \"not postgres\"')",
     "redis: Tests that run against a real Redis server",
