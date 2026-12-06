@@ -17,9 +17,7 @@ async def test_create_project_without_path_defaults_under_project_root(
     root = tmp_path_factory.mktemp("volume")
     app_config.project_root = str(root)
 
-    response = await client.post(
-        "/v2/projects/", json={"name": "UI Created", "set_default": False}
-    )
+    response = await client.post("/v2/projects/", json={"name": "UI Created", "set_default": False})
 
     assert response.status_code == 201, response.text
     payload = response.json()
@@ -29,9 +27,7 @@ async def test_create_project_without_path_defaults_under_project_root(
 async def test_create_project_without_path_requires_project_root(client, app_config):
     app_config.project_root = None
 
-    response = await client.post(
-        "/v2/projects/", json={"name": "no-root", "set_default": False}
-    )
+    response = await client.post("/v2/projects/", json={"name": "no-root", "set_default": False})
 
     assert response.status_code == 400
     assert "path" in response.json()["detail"].lower()
