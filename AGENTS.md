@@ -257,6 +257,7 @@ layers implement.
 - `/skills` - Canonical framework-agnostic Basic Memory `SKILL.md` source
 - `/integrations/hermes` - Hermes memory-provider plugin
 - `/integrations/openclaw` - OpenClaw npm/TypeScript plugin
+- `/ui` - React + Vite web UI served by `basic-memory serve` (built in the Docker image; `just ui-build` / `just ui-check`)
 
 **Composition Roots:**
 Each entrypoint (API, MCP, CLI) has a composition root that:
