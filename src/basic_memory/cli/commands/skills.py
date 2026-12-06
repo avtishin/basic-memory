@@ -26,6 +26,7 @@ from basic_memory.skills_library import (
     SkillNote,
     SkillNoteError,
     collect_skill_files,
+    export_skill_tree,
     host_skills_dir,
     is_managed_skill_file,
     parse_skill_note,
@@ -373,6 +374,78 @@ def pull(
     conflicts = [n for n, o in outcomes.items() if o == "conflict"]
     if conflicts:
         typer.echo("Conflicts (unmanaged files left untouched): " + ", ".join(conflicts), err=True)
+
+
+@skills_app.command("export")
+def export_skills_cmd(
+    name: Optional[str] = typer.Argument(None, help="Skill to export (default: all)"),
+    out: Path = typer.Option(Path("skills-export"), "--out", help="Output directory"),
+    project: Optional[str] = typer.Option(None, help="Skills project name"),
+) -> None:
+    """Export project skills as a portable SKILL.md folder tree.
+
+    The output is registry-compatible: canonical frontmatter keys and managed
+    markers are stripped, companion files return to their original paths.
+    """
+
+    async def action(client: AsyncClient, ext: str):
+        return await skill_trees(client, ext)
+
+    trees = asyncio.run(_with_project(project, action))
+    if name is not None:
+        if name not in trees:
+            typer.echo(f"Error: no skill named '{name}' in the project", err=True)
+            raise typer.Exit(1)
+        trees = {name: trees[name]}
+    if not trees:
+        typer.echo("No skills to export.")
+        return
+
+    for skill_name, files in sorted(trees.items()):
+        for relative, content in export_skill_tree(files).items():
+            target = out / skill_name / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content)
+        typer.echo(f"exported {skill_name} -> {out / skill_name}")
+
+
+@skills_app.command("import")
+def import_skills_cmd(
+    path: Path = typer.Argument(..., help="Skill folder, folder of skills, or .zip"),
+    project: Optional[str] = typer.Option(None, help="Skills project name"),
+) -> None:
+    """Adopt external skills (registry layout) into the skills project."""
+    import tempfile
+    import zipfile
+
+    source = path
+    cleanup: tempfile.TemporaryDirectory[str] | None = None
+    if source.is_file() and source.suffix == ".zip":
+        cleanup = tempfile.TemporaryDirectory()
+        with zipfile.ZipFile(source) as archive:
+            archive.extractall(cleanup.name)
+        source = Path(cleanup.name)
+
+    if (source / "SKILL.md").is_file():
+        skill_dirs = [source]
+    else:
+        skill_dirs = sorted(child for child in source.iterdir() if (child / "SKILL.md").is_file())
+    if not skill_dirs:
+        typer.echo(f"Error: no SKILL.md found under {path}", err=True)
+        raise typer.Exit(1)
+
+    async def action(client: AsyncClient, ext: str) -> list[str]:
+        return [await push_skill_folder(client, ext, d) for d in skill_dirs]
+
+    try:
+        names = asyncio.run(_with_project(project, action))
+    except SkillNoteError as error:
+        typer.echo(f"Error: {error}", err=True)
+        raise typer.Exit(1)
+    finally:
+        if cleanup is not None:
+            cleanup.cleanup()
+    typer.echo(f"Imported: {', '.join(names)}")
 
 
 @skills_app.command("promote")

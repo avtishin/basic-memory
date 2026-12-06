@@ -133,3 +133,68 @@ def collect_skill_files(root: Path) -> dict[str, str]:
             ) from error
     parse_skill_note(files["SKILL.md"])
     return files
+
+
+# Frontmatter keys the canonical write path adds; exports strip them so the
+# exported tree matches what a registry or another host expects (name and
+# description stay, user keys stay).
+CANONICAL_FRONTMATTER_KEYS = ("title", "type", "permalink")
+
+
+def strip_canonical_frontmatter(content: str) -> str:
+    """Remove canonical-only frontmatter keys, preserving everything else.
+
+    Line-based on purpose: re-rendering YAML would reformat user frontmatter.
+    Only the first frontmatter block is touched, only exact top-level keys.
+    """
+    if not content.startswith("---\n"):
+        return content
+    end = content.find("\n---\n", 3)
+    if end == -1:
+        return content
+    head = content[4:end]
+    body = content[end + 5 :]
+    kept = [
+        line
+        for line in head.split("\n")
+        if line.strip()
+        and not any(line.startswith(f"{key}:") for key in CANONICAL_FRONTMATTER_KEYS)
+    ]
+    if not kept:
+        # Nothing user-authored remains: drop the empty block entirely so a
+        # companion that never had frontmatter exports without one. The one
+        # leading newline is the separator canonical preparation inserted
+        # between the (now removed) block and the body.
+        return body.removeprefix("\n")
+    return "---\n" + "\n".join(kept) + "\n---\n" + body
+
+
+def export_skill_tree(files: dict[str, str]) -> dict[str, str]:
+    """Convert a stored skill tree to its portable export form.
+
+    Companion-wrapped files return to their original path and bytes;
+    markdown files lose canonical frontmatter keys; SKILL.md keeps
+    name/description.
+    """
+    exported: dict[str, str] = {}
+    for relative, content in files.items():
+        companion = _unwrap_companion_export(content)
+        if companion is not None:
+            original_path, original_bytes = companion
+            exported[original_path] = original_bytes
+        else:
+            exported[relative] = strip_canonical_frontmatter(content)
+    return exported
+
+
+def _unwrap_companion_export(content: str) -> tuple[str, str] | None:
+    """Local copy of the CLI unwrap to keep this module dependency-light."""
+    if not content.startswith("---\n"):
+        return None
+    parts = content.split("---\n", 2)
+    if len(parts) != 3:
+        return None
+    for line in parts[1].splitlines():
+        if line.startswith("x-companion-path:"):
+            return line.split(":", 1)[1].strip(), parts[2]
+    return None

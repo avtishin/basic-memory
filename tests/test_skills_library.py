@@ -115,3 +115,32 @@ class TestCollectSkillFiles:
         assert content_type_for("SKILL.md") == "text/markdown"
         assert content_type_for("references/a.markdown") == "text/markdown"
         assert content_type_for("scripts/run.py") == "text/plain"
+
+
+class TestExport:
+    def test_strips_canonical_keys_keeps_user_keys(self):
+        from basic_memory.skills_library import strip_canonical_frontmatter
+
+        stored = (
+            "---\ntitle: my-skill\ntype: note\npermalink: skills/my-skill/skill\n"
+            "name: my-skill\ndescription: d\nauthor: me\n---\n\n# Body\n"
+        )
+        exported = strip_canonical_frontmatter(stored)
+        assert "title:" not in exported
+        assert "permalink:" not in exported
+        assert "type: note" not in exported
+        assert "name: my-skill" in exported
+        assert "author: me" in exported
+        assert exported.endswith("# Body\n")
+
+    def test_export_tree_unwraps_companions(self):
+        from basic_memory.skills_library import export_skill_tree
+
+        files = {
+            "SKILL.md": "---\ntitle: x\ntype: note\nname: x\ndescription: d\n---\nbody\n",
+            "scripts/run.py.md": "---\ntitle: t\nx-companion-path: scripts/run.py\n---\nprint('hi')\n",
+        }
+        exported = export_skill_tree(files)
+        assert set(exported) == {"SKILL.md", "scripts/run.py"}
+        assert exported["scripts/run.py"] == "print('hi')\n"
+        assert "title:" not in exported["SKILL.md"]

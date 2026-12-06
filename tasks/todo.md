@@ -209,18 +209,18 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
 ## Phase 6 — V3 (specs: SPEC-memory-trust, SPEC-memory-automation, SPEC-memory-evals, SPEC-skills-interop)
 
 ### memory-trust
-- [ ] Task 27: provenance recording — author kind (human/agent) + MCP client name on writes; surfaced in entity API responses. Verify: unit + seam tests.
-- [ ] Task 28: review queue — API endpoint (agent-authored, not human-reviewed since) + "mark reviewed" action; Review screen in UI + sidebar badge. Verify: seam tests + ui build.
-- [ ] Task 29: memory protocol v2 — temporality (@effective qualifiers), scratch/<agent>/ scopes convention, poisoning hygiene paragraph; installer block upgrades in place. Verify: installer tests.
+- [x] Task 27: provenance recording — author kind (human/agent) + MCP client name on writes; surfaced in entity API responses. Verify: unit + seam tests.
+- [x] Task 28: review queue — API endpoint (agent-authored, not human-reviewed since) + "mark reviewed" action; Review screen in UI + sidebar badge. Verify: seam tests + ui build.
+- [x] Task 29: memory protocol v2 — temporality (@effective qualifiers), scratch/<agent>/ scopes convention, poisoning hygiene paragraph; installer block upgrades in place. Verify: installer tests.
 
 ### memory-automation
-- [ ] Task 30: consolidation report pass — pure report functions (orphans, duplicate titles, broken wikilinks, stale drafts) + maintenance/YYYY-MM-DD.md note; opt-in schedule config; status page surface. Verify: unit tests + scheduler seam test.
-- [ ] Task 31: capture hooks — PreCompact instruction hook (claude-code), PreCompact+SessionEnd spool hook (kimi-code), spool mention in SessionStart reminder. Verify: hook upsert tests.
+- [x] Task 30: consolidation report pass — pure report functions (orphans, duplicate titles, broken wikilinks, stale drafts) + maintenance/YYYY-MM-DD.md note; opt-in schedule config; status page surface. Verify: unit tests + scheduler seam test.
+- [x] Task 31: capture hooks — PreCompact instruction hook (claude-code), PreCompact+SessionEnd spool hook (kimi-code), spool mention in SessionStart reminder. Verify: hook upsert tests.
 
 ### memory-evals
-- [ ] Task 32: eval corpus + runner — test-int/evals/ seeded project + questions.yaml (~25 Q), hit@5/MRR scorer, @pytest.mark.eval, committed thresholds. Verify: eval fails on a deliberately broken ranking.
+- [x] Task 32: eval corpus + runner — test-int/evals/ seeded project + questions.yaml (~25 Q), hit@5/MRR scorer, @pytest.mark.eval, committed thresholds. Verify: eval fails on a deliberately broken ranking.
 
 ### skills-interop
-- [ ] Task 33: export/import — `bm skills export` (canonical keys + markers stripped) and `bm skills import` (dir/zip via stdlib); round-trip byte-stability test.
+- [x] Task 33: export/import — `bm skills export` (canonical keys + markers stripped) and `bm skills import` (dir/zip via stdlib); round-trip byte-stability test.
 
-- [ ] **Checkpoint G:** V3 criteria green; full local gate; PR updated.
+- [x] **Checkpoint G:** V3 criteria green; full local gate; PR updated.
