@@ -79,18 +79,24 @@ def _transport_error_span_attrs(exc: Exception) -> dict[str, Any]:
 
 
 def _request_headers(headers: HeaderTypes | None) -> HeaderTypes | None:
-    """Merge request-local workspace permalink headers into outbound API calls."""
+    """Merge request-local context headers into outbound API calls.
+
+    Two contextvars feed this: workspace permalink context and the MCP agent
+    actor (provenance, spec/SPEC-memory-trust). Both are empty outside their
+    contexts, so CLI and background calls pass through unchanged.
+    """
+    from basic_memory.mcp.actor_context import actor_headers
     from basic_memory.workspace_context import workspace_permalink_headers
 
-    workspace_headers = workspace_permalink_headers()
-    if not workspace_headers:
+    context_headers = {**actor_headers(), **workspace_permalink_headers()}
+    if not context_headers:
         return headers
 
     if headers is None:
-        return workspace_headers
+        return context_headers
 
     merged_headers = Headers(headers)
-    merged_headers.update(workspace_headers)
+    merged_headers.update(context_headers)
     return merged_headers
 
 
@@ -294,7 +300,6 @@ def _with_rate_limit_context(message: str, context: str) -> str:
     """Preserve the server detail while adding actionable retry context."""
     separator = "" if message.endswith((".", "!", "?")) else "."
     return f"{message}{separator} {context}"
-
 
 async def _request_with_rate_limit_retry(
     request: _RequestCall,

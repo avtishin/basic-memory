@@ -155,6 +155,17 @@ def note_content_mutation_error_from_rejection(
     )
 
 
+def _provenance_author(actor_kind: str | None, actor_name: str | None) -> str | None:
+    """Frontmatter authorship stamp for provenance-tagged writes.
+
+    Only client-asserted agent provenance is stamped here ("agent:<client>");
+    human identity continues to come exclusively from authenticated resolvers.
+    """
+    if actor_kind == "agent" and actor_name:
+        return f"agent:{actor_name}"
+    return None
+
+
 def accepted_note_mutation_actor(
     *,
     user_profile_id: UUID | None,
@@ -445,6 +456,9 @@ class NoteContentMutationService:
             source=source,
             actor_kind=actor_kind,
             actor_name=actor_name,
+            # Agent provenance is client-asserted and safe to derive here;
+            # human author identity still comes only from a resolver below.
+            author=_provenance_author(actor_kind, actor_name),
         )
         if self.actor_resolver is None:
             return requested
@@ -492,6 +506,8 @@ class NoteContentMutationService:
         user_profile_id: UUID | None,
         source: str,
         expected_checksum: str | None = None,
+        actor_kind: str | None = None,
+        actor_name: str | None = None,
     ) -> WriteOutcome:
         """Create at a path or replace its current owner, without search resolution.
 
@@ -575,6 +591,8 @@ class NoteContentMutationService:
                         data=data,
                         user_profile_id=user_profile_id,
                         source=source,
+                        actor_kind=actor_kind,
+                        actor_name=actor_name,
                     )
                     return Created(change)
                 case NoteLocation(external_id=entity_id, file_path=target_path):
@@ -588,6 +606,8 @@ class NoteContentMutationService:
                         source=source,
                         base_checksum=expected_checksum,
                         base_file_path=target_path if expected_checksum is not None else None,
+                        actor_kind=actor_kind,
+                        actor_name=actor_name,
                     )
                     return Updated(change)
                 case _:
@@ -667,7 +687,12 @@ class NoteContentMutationService:
                 AcceptedNoteCreateMutation(
                     project_external_id=project_external_id,
                     data=data,
-                    actor=AcceptedNoteMutationActor(user_profile_id, actor_kind, actor_name),
+                    actor=accepted_note_mutation_actor(
+                        user_profile_id=user_profile_id,
+                        actor_kind=actor_kind,
+                        actor_name=actor_name,
+                        author=_provenance_author(actor_kind, actor_name),
+                    ),
                     source=source,
                 )
             )
@@ -711,7 +736,12 @@ class NoteContentMutationService:
                     project_external_id=project_external_id,
                     entity_external_id=entity_external_id,
                     data=data,
-                    actor=AcceptedNoteMutationActor(user_profile_id, actor_kind, actor_name),
+                    actor=accepted_note_mutation_actor(
+                        user_profile_id=user_profile_id,
+                        actor_kind=actor_kind,
+                        actor_name=actor_name,
+                        author=_provenance_author(actor_kind, actor_name),
+                    ),
                     source=source,
                     base_checksum=base_checksum,
                     base_file_path=base_file_path,

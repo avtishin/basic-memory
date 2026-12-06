@@ -17,7 +17,7 @@ from basic_memory.cli.auth import CLIAuth
 from basic_memory.index.note_content_materialization import drain_pending_materializations
 from basic_memory.db import scoped_session
 from basic_memory.index.local_schedulers import drain_background_tasks
-from basic_memory.mcp.client_info import MCPClientInfoMiddleware
+from basic_memory.mcp.client_info import AgentActorMiddleware, MCPClientInfoMiddleware
 from basic_memory.mcp.container import McpContainer, installed_container as installed_mcp_container
 from basic_memory.mcp.empty_results import EmptyListResultMiddleware
 from basic_memory.mcp.error_results import ToolErrorResultMiddleware
@@ -271,6 +271,8 @@ mcp = FastMCP(
     lifespan=lifespan,
 )
 mcp.add_middleware(MCPClientInfoMiddleware())
+# Inside client-info capture: stamps the calling agent's name for provenance.
+mcp.add_middleware(AgentActorMiddleware())
 # Outside MissingProjectMiddleware, so its refusals get structured content too.
 mcp.add_middleware(ToolErrorResultMiddleware())
 mcp.add_middleware(EmptyListResultMiddleware())

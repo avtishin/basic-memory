@@ -221,3 +221,132 @@ async def test_mcp_handshake_through_composed_lifespan(hosted_app: FastAPI):
             )
             assert tools_response.status_code == 200, tools_response.text
             assert '"bm_' in tools_response.text, "expected Basic Memory tools in tools/list"
+
+
+@pytest.mark.asyncio
+async def test_write_provenance_stamped_from_actor_headers(app: FastAPI, app_config):
+    """Task 27: actor headers land in note frontmatter as created_by/updated_by."""
+    with _hosted(app, app_config) as hosted:
+        async with AsyncClient(
+            transport=ASGITransport(app=hosted), base_url="http://hosted"
+        ) as client:
+            projects = (await client.get("/v2/projects/")).json()
+            ext = projects["projects"][0]["external_id"]
+            write = await client.post(
+                f"/v2/projects/{ext}/knowledge/write",
+                json={
+                    "note": {
+                        "title": "Provenance Test",
+                        "directory": "/",
+                        "content": "# Provenance Test\n\n- [fact] written by an agent\n",
+                    },
+                    "overwrite": False,
+                },
+                headers={
+                    "X-BM-Actor-Kind": "agent",
+                    "X-BM-Actor-Name": "kimi-code",
+                },
+            )
+            assert write.status_code == 200, write.text
+            entity_id = write.json()["entity"]["external_id"]
+            content = (await client.get(f"/v2/projects/{ext}/resource/{entity_id}")).text
+            assert "created_by: agent:kimi-code" in content
+            assert "updated_by: agent:kimi-code" in content
+
+
+@pytest.mark.asyncio
+async def test_write_without_actor_headers_stays_unstamped(app: FastAPI, app_config):
+    """CLI/background writes (no headers) keep authorship keys untouched."""
+    with _hosted(app, app_config) as hosted:
+        async with AsyncClient(
+            transport=ASGITransport(app=hosted), base_url="http://hosted"
+        ) as client:
+            projects = (await client.get("/v2/projects/")).json()
+            ext = projects["projects"][0]["external_id"]
+            write = await client.post(
+                f"/v2/projects/{ext}/knowledge/write",
+                json={
+                    "note": {
+                        "title": "No Provenance",
+                        "directory": "/",
+                        "content": "# No Provenance\n",
+                    },
+                    "overwrite": False,
+                },
+            )
+            assert write.status_code == 200, write.text
+            entity_id = write.json()["entity"]["external_id"]
+            content = (await client.get(f"/v2/projects/{ext}/resource/{entity_id}")).text
+            assert "created_by" not in content
+
+
+@pytest.mark.asyncio
+async def test_mcp_tool_write_stamps_agent_provenance(app: FastAPI, app_config, monkeypatch):
+    """Full chain: MCP client name -> actor headers -> frontmatter authorship."""
+    import basic_memory.config as config_module
+    from basic_memory.config import ConfigManager
+
+    monkeypatch.setenv("BASIC_MEMORY_AUTH_TOKEN", "seam-secret")
+    monkeypatch.setattr(config_module, "_CONFIG_CACHE", None)
+    monkeypatch.setattr(config_module, "_CONFIG_MTIME", None)
+    monkeypatch.setattr(config_module, "_CONFIG_SIZE", None)
+
+    with _hosted(app, ConfigManager().config) as hosted:
+        async with hosted.router.lifespan_context(hosted):
+            async with AsyncClient(
+                transport=ASGITransport(app=hosted), base_url="http://hosted"
+            ) as client:
+                init_response = await _mcp_initialize(client, token="seam-secret")
+                assert init_response.status_code == 200, init_response.text
+                session_headers = {
+                    **MCP_HEADERS,
+                    "Authorization": "Bearer seam-secret",
+                    "mcp-session-id": init_response.headers["mcp-session-id"],
+                }
+                await client.post(
+                    "/mcp",
+                    headers=session_headers,
+                    json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+                )
+                call_response = await client.post(
+                    "/mcp",
+                    headers=session_headers,
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 4,
+                        "method": "tools/call",
+                        "params": {
+                            "name": "bm_write",
+                            "arguments": {
+                                "project": "test-project",
+                                "title": "MCP Provenance Note",
+                                "directory": "/",
+                                "content": "# MCP Provenance Note\n\n- [fact] via tool call\n",
+                            },
+                        },
+                    },
+                )
+                assert call_response.status_code == 200, call_response.text
+                assert '"isError":true' not in call_response.text.replace(" ", "")
+
+                projects = (
+                    await client.get(
+                        "/v2/projects/", headers={"Authorization": "Bearer seam-secret"}
+                    )
+                ).json()
+                ext = projects["projects"][0]["external_id"]
+                listing = (
+                    await client.get(
+                        f"/v2/projects/{ext}/directory/list",
+                        params={"dir_name": "/", "depth": 1},
+                        headers={"Authorization": "Bearer seam-secret"},
+                    )
+                ).json()
+                note = next(n for n in listing["nodes"] if n.get("title") == "MCP Provenance Note")
+                content = (
+                    await client.get(
+                        f"/v2/projects/{ext}/resource/{note['external_id']}",
+                        headers={"Authorization": "Bearer seam-secret"},
+                    )
+                ).text
+                assert "created_by: agent:hosted-seam-test" in content

@@ -67,6 +67,11 @@ async function request(path: string, init: RequestInit): Promise<Response> {
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
+  // Provenance (spec/SPEC-memory-trust): UI writes are stamped as human.
+  if (!headers.has("X-BM-Actor-Kind")) {
+    headers.set("X-BM-Actor-Kind", "human");
+    headers.set("X-BM-Actor-Name", "web-ui");
+  }
   if (init.body !== undefined && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }

@@ -102,7 +102,11 @@ async def test_create_entity_emits_only_root_span(monkeypatch) -> None:
         def schedule_relation_resolution(self, *args, **kwargs):
             return None
 
+    class _FakeRequest:
+        headers: dict[str, str] = {}
+
     result = await knowledge_router_module.create_entity(
+        request=cast(Any, _FakeRequest()),
         project_id=123,
         project_external_id="project-123",
         data=Entity(

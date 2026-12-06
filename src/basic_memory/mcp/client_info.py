@@ -33,6 +33,38 @@ class MCPClientInfoMiddleware(Middleware):
         return result
 
 
+class AgentActorMiddleware(Middleware):
+    """Expose the calling agent's client name to the API request layer.
+
+    Every tool call runs with the actor contextvar set (spec/SPEC-memory-trust):
+    in-process writes then carry X-BM-Actor-* headers and accepted notes are
+    stamped created_by/updated_by = "agent:<client>". The value is
+    client-asserted provenance, not authentication.
+    """
+
+    @override
+    async def on_call_tool(
+        self,
+        context: MiddlewareContext[Any],
+        call_next: CallNext[Any, Any],
+    ) -> Any:
+        from basic_memory.mcp.actor_context import current_agent_name
+
+        name: str | None = None
+        if context.fastmcp_context is not None:
+            info = client_info_from_context(context.fastmcp_context)
+            if info is None:
+                info = await context.fastmcp_context.get_state(MCP_CLIENT_INFO_STATE_KEY)
+            if isinstance(info, dict):
+                raw = info.get("title") or info.get("name")
+                name = str(raw) if raw else None
+        token = current_agent_name.set(name)
+        try:
+            return await call_next(context)
+        finally:
+            current_agent_name.reset(token)
+
+
 async def is_openai_mcp_client(context: Context | None) -> bool:
     """Return whether the current request identified itself as OpenAI's MCP client."""
     if context is None:

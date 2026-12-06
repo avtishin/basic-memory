@@ -123,6 +123,21 @@ from basic_memory.utils import (
 router = APIRouter(prefix="/knowledge", tags=["knowledge-v2"], route_class=ReadCacheRoute)
 
 
+def _actor_from_headers(request: Request) -> tuple[str | None, str | None]:
+    """Client-asserted provenance headers (spec/SPEC-memory-trust).
+
+    Informational only; kind is whitelisted, the name is sanitized at the
+    authorship stamp.
+    """
+    from basic_memory.mcp.actor_context import ACTOR_KIND_HEADER, ACTOR_NAME_HEADER
+    from basic_memory.services.note_authorship import normalize_note_author
+
+    kind = request.headers.get(ACTOR_KIND_HEADER)
+    if kind not in ("agent", "human"):
+        return None, None
+    return kind, normalize_note_author(request.headers.get(ACTOR_NAME_HEADER))
+
+
 def _schedule_post_write_followups(
     *,
     relation_resolution_scheduler,
@@ -1022,6 +1037,7 @@ async def get_entity_by_id(
 
 @router.post("/entities", response_model=EntityResponseV2, status_code=status.HTTP_202_ACCEPTED)
 async def create_entity(
+    request: Request,
     project_id: ProjectExternalIdPathDep,
     project_external_id: Annotated[
         str, Path(alias="project_id", description="Project external UUID")
@@ -1050,11 +1066,14 @@ async def create_entity(
         )
 
         try:
+            actor_kind, actor_name = _actor_from_headers(request)
             accepted = await note_content_mutation_service.create_note(
                 project_external_id=project_external_id,
                 data=data,
                 user_profile_id=None,
                 source="api",
+                actor_kind=actor_kind,
+                actor_name=actor_name,
             )
         except NoteContentMutationServiceError as error:
             raise HTTPException(status_code=error.status_code, detail=error.detail) from error
