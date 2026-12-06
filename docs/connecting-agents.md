@@ -9,6 +9,22 @@ Prerequisites: a running `basic-memory serve` instance (see
 Below, `https://memory.example.com` stands for your instance URL and `<token>`
 for the token value.
 
+## The one-command way
+
+`basic-memory install remote` wires a host end to end — MCP config, the
+bundled `memory-*` skills, and the proactive memory protocol:
+
+```bash
+# Kimi Code: config references the BASIC_MEMORY_AUTH_TOKEN env var (no secret on disk)
+basic-memory install remote --agent kimi-code --url https://memory.example.com/mcp
+
+# Claude Code: MCP server via the claude CLI, protocol block in ~/.claude/CLAUDE.md
+basic-memory install remote --agent claude-code --url https://memory.example.com/mcp --token <token>
+```
+
+Add `--dry-run` to preview the plan. For other hosts, use the manual recipes
+below.
+
 ## What agents get automatically
 
 Once connected over MCP, every agent receives, with no extra setup:
