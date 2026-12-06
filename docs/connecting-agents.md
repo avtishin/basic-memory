@@ -1,0 +1,156 @@
+# Connecting Agents to a Hosted Instance
+
+How to point any MCP-capable agent (Claude Code, Kimi Code, Codex, Cursor, …)
+at a hosted Basic Memory server, and how to make agents actually *use* it —
+searching before they answer and saving what is worth keeping.
+
+Prerequisites: a running `basic-memory serve` instance (see
+[hosted-deployment.md](hosted-deployment.md)) and its `BASIC_MEMORY_AUTH_TOKEN`.
+Below, `https://memory.example.com` stands for your instance URL and `<token>`
+for the token value.
+
+## What agents get automatically
+
+Once connected over MCP, every agent receives, with no extra setup:
+
+- **Server instructions** — the MCP handshake carries Basic Memory's built-in
+  usage guidance (search before answering, save decisions with `bm_write` and
+  say what was saved, read before editing, pass `project` explicitly).
+- **The manual** — `bm man <tool>` / the `memory://man` resource document every
+  tool.
+- **Memory skills** — the server serves the bundled `memory-*` skills
+  (capture, continue, curate, …) as MCP resources; agents that support skills
+  can install them from `skills/` in this repo for richer workflows.
+
+The per-agent blocks below only wire the connection. The final section adds an
+optional instruction snippet that makes memory use *proactive* rather than
+on-request.
+
+## Claude Code
+
+```bash
+claude mcp add --transport http basic-memory \
+  https://memory.example.com/mcp \
+  --header "Authorization: Bearer <token>"
+```
+
+## Kimi Code
+
+Add to `~/.kimi-code/mcp.json` (user level, all projects) or
+`.kimi-code/mcp.json` at a repository root (project level):
+
+```json
+{
+  "mcpServers": {
+    "basic-memory": {
+      "url": "https://memory.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer <token>"
+      }
+    }
+  }
+}
+```
+
+To keep the token out of the file, use `bearerTokenEnvVar` instead of
+`headers` — Kimi Code reads the token from the named environment variable:
+
+```json
+{
+  "mcpServers": {
+    "basic-memory": {
+      "url": "https://memory.example.com/mcp",
+      "bearerTokenEnvVar": "BASIC_MEMORY_AUTH_TOKEN"
+    }
+  }
+}
+```
+
+Check the connection with `/mcp` in the TUI. (Syntax per the
+[Kimi Code MCP docs](https://www.kimi.com/code/docs/en/kimi-code-cli/customization/mcp.html).)
+
+## Codex CLI
+
+In `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.basic-memory]
+url = "https://memory.example.com/mcp"
+http_headers = { "Authorization" = "Bearer <token>" }
+```
+
+## Cursor / generic MCP clients
+
+Most clients accept the same JSON shape in their MCP config:
+
+```json
+{
+  "mcpServers": {
+    "basic-memory": {
+      "url": "https://memory.example.com/mcp",
+      "headers": { "Authorization": "Bearer <token>" }
+    }
+  }
+}
+```
+
+If your client only supports stdio, bridge with a proxy such as `mcp-remote`,
+or run a local `basic-memory mcp` against a synced copy of the data instead.
+
+## Verifying the connection
+
+Ask the agent: *"List my Basic Memory projects."* It should call
+`bm_project_list` and show the projects from the hosted instance. If the call
+fails with 401, the header/token is wrong; if the tools never appear, the URL
+or transport is wrong (the endpoint is `/mcp`, streamable HTTP — no trailing
+`/sse`).
+
+## The memory protocol (making agents proactive)
+
+The built-in server instructions already tell agents *how* to use the tools.
+What they cannot know is *your* conventions: which project to write to, how
+you want memory organized, when saving is expected. Put a short block like
+this into the agent's global instructions (`~/.claude/CLAUDE.md`,
+`AGENTS.md`, Kimi Code global config, etc.) and adjust to taste:
+
+```markdown
+## Shared memory (Basic Memory MCP)
+
+You have a persistent memory server ("basic-memory" MCP) shared across all
+my agents and machines. Use it by default, not only when asked:
+
+- Before answering questions about my projects, decisions, or past work,
+  search memory first (bm_search / bm_recent with an explicit project).
+- Save anything worth keeping — decisions, plans, findings, preferences —
+  with bm_write, then tell me in one line what you saved. Leave out secrets.
+- Project layout: use the project matching the domain (list with
+  bm_project_list; ask if unsure). Session summaries go to `sessions/`,
+  decisions to `decisions/`, runbooks to `runbooks/`.
+- Note conventions: atomic notes with a clear title; facts as observations
+  (`- [category] fact`); link related notes with [[wikilinks]]; tag with
+  #topic tags so other agents can filter.
+- At the end of a substantial work session, capture the outcome as one
+  coherent note (rewrite it on re-capture, don't append).
+- Other agents read what you write: prefer updating an existing note over
+  creating a near-duplicate (search first, then bm_edit with the checksum).
+```
+
+### One shared project or several?
+
+Both work; the pattern that scales for multi-agent memory:
+
+- **One project per domain** (`work`, `devops`, `research`, …), shared by all
+  agents — cross-agent recall is the point of the shared server.
+- **Per-agent projects only for scratch work** you don't want polluting the
+  shared graph; promote durable results into the domain project.
+- The web UI (same URL, browser) is the operator's view over everything the
+  agents write: browse, fix, reorganize, delete.
+
+## Security notes
+
+- The token is full read/write access to every project on the instance. Give
+  it only to agents you trust; there is no read-only mode yet.
+- Prefer `bearerTokenEnvVar`-style indirection (or your client's secret
+  storage) over committing tokens into repo-level config files.
+- Rotate by changing `BASIC_MEMORY_AUTH_TOKEN` on the server and updating
+  clients; old tokens stop working immediately.

@@ -48,6 +48,10 @@ Set it as `BASIC_MEMORY_AUTH_TOKEN` in the service variables. Behavior:
 
 ## Connecting MCP clients
 
+Per-agent setup (Claude Code, Kimi Code, Codex, Cursor, generic) plus the
+optional "memory protocol" snippet that makes agents search and save
+proactively: **[connecting-agents.md](connecting-agents.md)**.
+
 Streamable-HTTP MCP clients send the token as a static header:
 
 ```json
