@@ -23,24 +23,53 @@ PROTOCOL_END = "<!-- basic-memory:protocol:end -->"
 # Marker embedded in the hook command so re-installs are idempotent and the
 # hook is greppable/removable by hand.
 HOOK_MARKER = "basic-memory-session-reminder"
+CAPTURE_HOOK_MARKER = "basic-memory-session-capture"
+
+# SessionEnd/PreCompact payloads (JSON on stdin) append to the spool; the next
+# session's SessionStart reminder surfaces the count. Hooks cannot run an LLM,
+# so capture stays "unmissable", not automatic (spec/SPEC-memory-automation).
+SPOOL_PATH = "$HOME/.basic-memory/session-spool.jsonl"
+KIMI_CAPTURE_COMMAND = (
+    'sh -c \'mkdir -p "$HOME/.basic-memory" && cat >> "$HOME/.basic-memory/session-spool.jsonl"\''
+)
+CLAUDE_CAPTURE_COMMAND = (
+    "echo 'Basic Memory: before compaction, capture the session outcome via the "
+    "memory-capture skill (one coherent note under sessions/). # " + CAPTURE_HOOK_MARKER + "'"
+)
 
 SESSION_HOOK_COMMAND = (
-    "echo 'Basic Memory: search shared memory (bm_search / bm_recent with an "
-    "explicit project) before answering about past work; save decisions and "
-    f"session outcomes with bm_write. # {HOOK_MARKER}'"
+    "sh -c 'n=$(wc -l < $HOME/.basic-memory/session-spool.jsonl 2>/dev/null || echo 0); "
+    "echo Basic Memory: search shared memory with bm_search or bm_recent before answering "
+    "about past work, and save decisions plus session outcomes with bm_write. "
+    f"Uncaptured sessions in spool: ${{n:-0}}. marker={HOOK_MARKER}'"
 )
 
 
+def _toml_basic_string(value: str) -> str:
+    """Escape a shell command for a TOML basic string (backslash + quote)."""
+    return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
 def upsert_kimi_hook(config_toml: str) -> str:
-    """Append the SessionStart reminder hook to Kimi's config.toml (idempotent)."""
-    if HOOK_MARKER in config_toml:
-        return config_toml
+    """Append the SessionStart reminder + capture hooks to config.toml (idempotent).
+
+    Two independent markers so installs that predate the capture hooks upgrade
+    in place instead of being skipped as "already installed".
+    """
     if config_toml and not config_toml.endswith("\n"):
         config_toml += "\n"
-    block = (
-        f'\n[[hooks]]\nevent = "SessionStart"\ncommand = "{SESSION_HOOK_COMMAND}"\ntimeout = 5\n'
-    )
-    return config_toml + block
+    if HOOK_MARKER not in config_toml:
+        config_toml += (
+            "\n[[hooks]]\n"
+            'event = "SessionStart"\n'
+            f'command = "{_toml_basic_string(SESSION_HOOK_COMMAND)}"\n'
+            "timeout = 5\n"
+        )
+    if CAPTURE_HOOK_MARKER not in config_toml:
+        capture = _toml_basic_string(f"{KIMI_CAPTURE_COMMAND} # {CAPTURE_HOOK_MARKER}")
+        for event in ("SessionEnd", "PreCompact"):
+            config_toml += f'\n[[hooks]]\nevent = "{event}"\ncommand = "{capture}"\ntimeout = 5\n'
+    return config_toml
 
 
 def upsert_claude_hook(settings: dict[str, object]) -> dict[str, object]:
@@ -69,6 +98,20 @@ def upsert_claude_hook(settings: dict[str, object]) -> dict[str, object]:
     if not already:
         session_start.append({"hooks": [{"type": "command", "command": SESSION_HOOK_COMMAND}]})
     hooks["SessionStart"] = session_start
+
+    raw_pre_compact = hooks.get("PreCompact")
+    pre_compact: list[object] = list(raw_pre_compact) if isinstance(raw_pre_compact, list) else []
+    captured = any(
+        CAPTURE_HOOK_MARKER in command for entry in pre_compact for command in entry_commands(entry)
+    )
+    if not captured:
+        pre_compact.append(
+            {
+                "matcher": "",
+                "hooks": [{"type": "command", "command": CLAUDE_CAPTURE_COMMAND}],
+            }
+        )
+    hooks["PreCompact"] = pre_compact
     merged["hooks"] = hooks
     return merged
 
