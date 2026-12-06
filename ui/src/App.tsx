@@ -7,6 +7,7 @@ import { Note } from "./screens/Note";
 import { Project } from "./screens/Project";
 import { ProjectCreate } from "./screens/ProjectCreate";
 import { Shell } from "./screens/Shell";
+import { Status } from "./screens/Status";
 
 /**
  * App root: token gate first, router behind it. Any 401 from the API client
@@ -29,10 +30,7 @@ export function App() {
           <Route path="/p/:projectName" element={<Project />} />
           <Route path="/p/:projectName/note/:entityId" element={<Note />} />
           <Route path="/p/:projectName/new" element={<NewNote />} />
-          <Route
-            path="/status"
-            element={<div style={{ padding: 28, color: "var(--text-dim)" }}>Status — Task 16</div>}
-          />
+          <Route path="/status" element={<Status />} />
           <Route
             path="/projects/new"
             element={<ProjectCreate />}

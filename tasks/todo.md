@@ -47,7 +47,7 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
   - Files: `src/basic_memory/mcp/async_client.py`, tests
   - Dependencies: 3, 4 · Size: S
 
-- [ ] **Checkpoint A (after Tasks 1–5):** hosted mode fully works — `just fast-check`, touched
+- [x] **Checkpoint A (after Tasks 1–5):** hosted mode fully works — `just fast-check`, touched
   suites green, manual: `BASIC_MEMORY_AUTH_TOKEN=x basic-memory serve` + MCP client with/without
   token. Review with human before continuing.
 
@@ -68,7 +68,7 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
   - Files: `Dockerfile`, `railway.toml`, `docs/`
   - Dependencies: 5 · Size: M
 
-- [ ] **Checkpoint B (module 1 complete):** `serve-auth` success criteria 1–7 all verified;
+- [x] **Checkpoint B (module 1 complete):** `serve-auth` success criteria 1–7 all verified;
   `just test` (SQLite) green. Review with human before starting web-ui.
 
 ## Phase 2 — web-ui
@@ -119,7 +119,7 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
   - Files: `ui/src/screens/NewNote/`, Note delete affordance
   - Dependencies: 12 · Size: S
 
-- [ ] **Checkpoint C (after Tasks 9–13):** full note workflow usable in browser (spec success
+- [x] **Checkpoint C (after Tasks 9–13):** full note workflow usable in browser (spec success
   criteria 1, 3, 4). Review with human.
 
 - [x] Task 14: Project search
@@ -137,14 +137,14 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
   - Files: `ui/src/screens/ProjectCreate/`, sidebar affordances
   - Dependencies: 10 · Size: M
 
-- [ ] Task 16: Status page
+- [x] Task 16: Status page
   - Acceptance: per-project index/sync status from `/v2/projects/{id}/status` + `/info`
     rendered readably; reachable from sidebar.
   - Verify: `just ui-check`; manual
   - Files: `ui/src/screens/Status/`
   - Dependencies: 10 · Size: S
 
-- [ ] Task 17: Ship wiring — Docker UI stage + package checks + docs
+- [x] Task 17: Ship wiring — Docker UI stage + package checks + docs
   - Acceptance: Dockerfile node stage builds `ui/dist` into the image; `serve` serves the real
     UI at `/` (placeholder only when bundle absent); `just package-check` gains
     `package-check-ui`; user docs (screens, token login); AGENTS.md updated if it documents
