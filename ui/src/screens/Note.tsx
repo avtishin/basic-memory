@@ -6,7 +6,10 @@ import type { ProjectItem } from "../api/types";
 
 /** Render markdown with Basic Memory's [[wikilinks]] styled inline. */
 function renderMarkdown(source: string): string {
-  const html = marked.parse(source, { async: false }) as string;
+  // Frontmatter is metadata, not prose — hide it in preview (edit mode still
+  // shows the raw bytes, frontmatter included).
+  const body = source.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
+  const html = marked.parse(body, { async: false }) as string;
   return html.replace(
     /\[\[([^\]]+)\]\]/g,
     '<a class="wiki" href="#" onclick="return false">$1</a>',

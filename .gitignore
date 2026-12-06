@@ -71,3 +71,5 @@ claude-output
 
 # Web UI package
 /ui/node_modules/
+/src/basic_memory/api/ui_dist/
+.playwright-mcp/

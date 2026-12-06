@@ -41,6 +41,7 @@ def serve(
     from basic_memory.api.hosted import (
         HostedAuthRequiredError,
         create_hosted_app,
+        default_ui_dist,
         require_auth_for_public_bind,
     )
 
@@ -56,7 +57,7 @@ def serve(
 
     maybe_install_uvloop(config)
 
-    hosted_app = create_hosted_app(config)
+    hosted_app = create_hosted_app(config, ui_dist=default_ui_dist())
 
     import uvicorn
 
