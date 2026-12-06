@@ -155,3 +155,45 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
 
 - [x] **Checkpoint D (complete):** all SPEC-web-ui success criteria verified via the manual
   checklist; `just fast-check` + touched suites + `just package-check` green; ready for /review.
+
+## Phase 3 — agent-onboarding V2 (spec/SPEC-agent-onboarding-v2.md)
+
+- [ ] Task 18: `install remote --agent codex`
+  - Acceptance: merge [mcp_servers.basic-memory] into ~/.codex/config.toml (existing entries survive, idempotent); protocol block into ~/.codex/AGENTS.md; skills copied only if host skills dir exists; --dry-run works.
+  - Verify: unit tests (TOML merge on fixtures); dry-run smoke
+  - Files: src/basic_memory/cli/commands/install_remote.py, tests/cli/test_install_remote.py
+  - Dependencies: none · Size: M
+
+- [ ] Task 19: SessionStart hooks (opt-in `--hooks`) for claude-code + kimi-code
+  - Acceptance: hook formats verified against each host's docs; marked/idempotent upsert; installs a session-start memory reminder; documented uninstall; no hook without the flag.
+  - Verify: unit tests for hook upsert on both config formats
+  - Files: install_remote.py, tests
+  - Dependencies: 18 · Size: M
+
+- [ ] Task 20: `install remote --status`
+  - Acceptance: per host reports MCP config presence/target, skills installed, protocol present; read-only.
+  - Verify: unit tests with tmp HOME fixtures
+  - Files: install_remote.py, tests
+  - Dependencies: 18 · Size: S
+
+## Phase 4 — skills-library V1 (spec/SPEC-skills-library.md)
+
+- [ ] Task 21: skills core — parse/validate skill notes, host-dir mapping shared with install remote
+  - Acceptance: pure functions: skill note path convention (skills/<name>/SKILL.md), frontmatter name/description validation (fail loudly), managed-file marker helpers; host skills-dir mapping reused by both commands.
+  - Verify: unit tests
+  - Files: src/basic_memory/skills_library.py (new), cli/commands/install_remote.py (reuse), tests
+  - Dependencies: none · Size: M
+
+- [ ] Task 22: `bm skills push` + `bm skills list`
+  - Acceptance: push adopts a local SKILL.md into the skills project via the canonical write API (create/update); list shows project vs installed per host with drift; malformed skills rejected with clear errors.
+  - Verify: unit + integration (HTTP seam) tests
+  - Files: cli/commands/skills.py (new), skills_library.py, tests
+  - Dependencies: 21 · Size: M
+
+- [ ] Task 23: `bm skills pull --agent ...`
+  - Acceptance: materializes project skills into host dirs; second pull no-op; unmanaged same-name files reported and skipped; edited note → updated file.
+  - Verify: unit + integration tests; live round-trip smoke (push → edit → pull)
+  - Files: cli/commands/skills.py, skills_library.py, tests
+  - Dependencies: 22 · Size: M
+
+- [ ] **Checkpoint E:** V2 success criteria from both specs verified; suites green; PR updated.
