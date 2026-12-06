@@ -54,13 +54,17 @@ def upsert_claude_hook(settings: dict[str, object]) -> dict[str, object]:
     session_start: list[object] = (
         list(raw_session_start) if isinstance(raw_session_start, list) else []
     )
+
+    def entry_commands(entry: object) -> list[str]:
+        if not isinstance(entry, dict):
+            return []
+        raw = entry.get("hooks")
+        if not isinstance(raw, list):
+            return []
+        return [str(h.get("command", "")) for h in raw if isinstance(h, dict)]
+
     already = any(
-        isinstance(entry, dict)
-        and any(
-            isinstance(h, dict) and HOOK_MARKER in str(h.get("command", ""))
-            for h in (entry.get("hooks") if isinstance(entry.get("hooks"), list) else [])
-        )
-        for entry in session_start
+        HOOK_MARKER in command for entry in session_start for command in entry_commands(entry)
     )
     if not already:
         session_start.append({"hooks": [{"type": "command", "command": SESSION_HOOK_COMMAND}]})
