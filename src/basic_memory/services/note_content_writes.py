@@ -158,11 +158,12 @@ def note_content_mutation_error_from_rejection(
 def _provenance_author(actor_kind: str | None, actor_name: str | None) -> str | None:
     """Frontmatter authorship stamp for provenance-tagged writes.
 
-    Only client-asserted agent provenance is stamped here ("agent:<client>");
-    human identity continues to come exclusively from authenticated resolvers.
+    Stamps the client-asserted surface label ("agent:<client>", "human:<surface>").
+    These labels say which *surface* wrote, never *who* — person-level identity
+    continues to come exclusively from authenticated resolvers (cloud).
     """
-    if actor_kind == "agent" and actor_name:
-        return f"agent:{actor_name}"
+    if actor_kind in ("agent", "human") and actor_name:
+        return f"{actor_kind}:{actor_name}"
     return None
 
 

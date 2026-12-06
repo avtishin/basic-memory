@@ -6,6 +6,7 @@ import { NewNote } from "./screens/NewNote";
 import { Note } from "./screens/Note";
 import { Project } from "./screens/Project";
 import { ProjectCreate } from "./screens/ProjectCreate";
+import { Review } from "./screens/Review";
 import { Shell } from "./screens/Shell";
 import { Status } from "./screens/Status";
 
@@ -30,6 +31,7 @@ export function App() {
           <Route path="/p/:projectName" element={<Project />} />
           <Route path="/p/:projectName/note/:entityId" element={<Note />} />
           <Route path="/p/:projectName/new" element={<NewNote />} />
+          <Route path="/p/:projectName/review" element={<Review />} />
           <Route path="/status" element={<Status />} />
           <Route
             path="/projects/new"
