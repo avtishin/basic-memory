@@ -142,14 +142,35 @@ my agents and machines. Use it by default, not only when asked:
 - Project layout: use the project matching the domain (list with
   bm_project_list; ask if unsure). Session summaries go to `sessions/`,
   decisions to `decisions/`, runbooks to `runbooks/`.
-- Note conventions: atomic notes with a clear title; facts as observations
-  (`- [category] fact`); link related notes with [[wikilinks]]; tag with
-  #topic tags so other agents can filter.
 - At the end of a substantial work session, capture the outcome as one
   coherent note (rewrite it on re-capture, don't append).
-- Other agents read what you write: prefer updating an existing note over
-  creating a near-duplicate (search first, then bm_edit with the checksum).
+
+You are also building a shared wiki, not a pile of notes. While you work:
+
+- Link every new note into the graph: search for related notes first and
+  reference them with [[wikilinks]]; add typed relations for structure
+  (`- relates_to [[Note]]`, `- supersedes [[Note]]`, `- depends_on [[Note]]`).
+  When a link is important, add the backlink to the related note with
+  bm_edit so the graph connects both ways.
+- Reuse existing tags instead of inventing near-duplicates: check what
+  tags related notes use before tagging (`#deploy` and `#deployment` in one
+  graph is a bug). Tags live in frontmatter; categories in observations
+  (`- [decision] ...`, `- [fact] ...`, `- [constraint] ...`).
+- Keep an index note per folder/domain (`index.md` or `<domain> MOC.md`)
+  listing the key notes with one-line summaries; update it when you add a
+  significant note so humans and agents can enter the graph from one place.
+- Prefer updating an existing note over creating a near-duplicate (search
+  first, then bm_edit with the checksum). When new information contradicts
+  an old note, update it or mark the old one superseded — never leave two
+  contradictory notes unlinked.
+- Traverse with bm_context when you need the neighborhood of a note, and
+  use the memory-curate skill for periodic cleanup (orphans, stale tags,
+  missing links) when I ask to tidy the knowledge base.
 ```
+
+`basic-memory install remote` (above) installs this protocol automatically —
+as a marked block in `~/.claude/CLAUDE.md` for Claude Code, and as a
+`basic-memory-protocol` skill for Kimi Code.
 
 ### One shared project or several?
 
