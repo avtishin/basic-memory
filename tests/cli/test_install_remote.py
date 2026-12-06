@@ -142,3 +142,284 @@ class TestInstallRemoteCommand:
         )
         assert result.exit_code != 0
         assert "--token" in result.output
+
+
+class TestUpsertTomlSection:
+    def test_appends_to_empty(self):
+        from basic_memory.cli.commands.install_remote import upsert_toml_section
+
+        result = upsert_toml_section("", "mcp_servers.basic-memory", 'url = "https://x/mcp"')
+        assert "[mcp_servers.basic-memory]" in result
+        assert 'url = "https://x/mcp"' in result
+
+    def test_preserves_existing_sections_and_comments(self):
+        from basic_memory.cli.commands.install_remote import upsert_toml_section
+
+        existing = (
+            '# my codex config\nmodel = "gpt-5"\n\n[mcp_servers.other]\nurl = "https://o/mcp"\n'
+        )
+        result = upsert_toml_section(existing, "mcp_servers.basic-memory", 'url = "https://x/mcp"')
+        assert 'model = "gpt-5"' in result
+        assert "# my codex config" in result
+        assert "[mcp_servers.other]" in result
+        assert "[mcp_servers.basic-memory]" in result
+
+    def test_replaces_existing_section_idempotently(self):
+        from basic_memory.cli.commands.install_remote import upsert_toml_section
+
+        once = upsert_toml_section(
+            '[mcp_servers.other]\nurl = "o"\n', "mcp_servers.basic-memory", 'url = "old"'
+        )
+        twice = upsert_toml_section(once, "mcp_servers.basic-memory", 'url = "new"')
+        assert 'url = "old"' not in twice
+        assert 'url = "new"' in twice
+        assert twice.count("[mcp_servers.basic-memory]") == 1
+        assert "[mcp_servers.other]" in twice
+
+    def test_result_parses_as_toml(self):
+        import tomllib
+
+        from basic_memory.cli.commands.install_remote import upsert_toml_section
+
+        result = upsert_toml_section(
+            'model = "gpt-5"\n',
+            "mcp_servers.basic-memory",
+            'url = "https://x/mcp"\nhttp_headers = { "Authorization" = "Bearer t" }',
+        )
+        parsed = tomllib.loads(result)
+        assert parsed["mcp_servers"]["basic-memory"]["url"] == "https://x/mcp"
+
+
+class TestCodexInstall:
+    def test_codex_install_writes_config_agents_and_skills(self, tmp_path, monkeypatch):
+        from typer.testing import CliRunner
+
+        from basic_memory.cli.main import app as cli_app
+
+        home = tmp_path / "home"
+        codex_dir = home / ".codex"
+        codex_dir.mkdir(parents=True)
+        (codex_dir / "config.toml").write_text('[mcp_servers.other]\nurl = "https://o/mcp"\n')
+        (codex_dir / "skills").mkdir()  # host skills dir exists -> skills copied
+        monkeypatch.setenv("HOME", str(home))
+
+        result = CliRunner().invoke(
+            cli_app,
+            [
+                "install",
+                "remote",
+                "--agent",
+                "codex",
+                "--url",
+                "https://x/mcp",
+                "--token",
+                "t",
+                "--yes",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+
+        import tomllib
+
+        parsed = tomllib.loads((codex_dir / "config.toml").read_text())
+        assert parsed["mcp_servers"]["other"]["url"] == "https://o/mcp"
+        assert parsed["mcp_servers"]["basic-memory"]["url"] == "https://x/mcp"
+
+        agents_md = (codex_dir / "AGENTS.md").read_text()
+        assert "Shared memory" in agents_md
+
+        skills_dir = codex_dir / "skills"
+        assert (skills_dir / "basic-memory-protocol" / "SKILL.md").is_file()
+
+    def test_codex_skills_skipped_when_host_dir_absent(self, tmp_path, monkeypatch):
+        from typer.testing import CliRunner
+
+        from basic_memory.cli.main import app as cli_app
+
+        home = tmp_path / "home"
+        (home / ".codex").mkdir(parents=True)
+        monkeypatch.setenv("HOME", str(home))
+
+        result = CliRunner().invoke(
+            cli_app,
+            [
+                "install",
+                "remote",
+                "--agent",
+                "codex",
+                "--url",
+                "https://x/mcp",
+                "--token",
+                "t",
+                "--yes",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        assert not (home / ".codex" / "skills").exists()
+        assert "skip" in result.output.lower()
+
+    def test_codex_requires_token(self, tmp_path, monkeypatch):
+        from typer.testing import CliRunner
+
+        from basic_memory.cli.main import app as cli_app
+
+        monkeypatch.setenv("HOME", str(tmp_path))
+        result = CliRunner().invoke(
+            cli_app,
+            ["install", "remote", "--agent", "codex", "--url", "https://x/mcp", "--yes"],
+        )
+        assert result.exit_code != 0
+        assert "--token" in result.output
+
+
+class TestSessionHooks:
+    def test_kimi_hook_appended_and_idempotent(self):
+        import tomllib
+
+        from basic_memory.cli.commands.install_remote import (
+            HOOK_MARKER,
+            upsert_kimi_hook,
+        )
+
+        once = upsert_kimi_hook('default_model = "kimi-code/k3"\n')
+        parsed = tomllib.loads(once)
+        hooks = [h for h in parsed["hooks"] if HOOK_MARKER in h["command"]]
+        assert len(hooks) == 1
+        assert hooks[0]["event"] == "SessionStart"
+        assert 'default_model = "kimi-code/k3"' in once
+
+        twice = upsert_kimi_hook(once)
+        assert twice == once
+
+    def test_kimi_hook_preserves_existing_hooks(self):
+        import tomllib
+
+        from basic_memory.cli.commands.install_remote import upsert_kimi_hook
+
+        existing = '[[hooks]]\nevent = "PreToolUse"\nmatcher = "Bash"\ncommand = "node check.mjs"\n'
+        parsed = tomllib.loads(upsert_kimi_hook(existing))
+        events = [h["event"] for h in parsed["hooks"]]
+        assert "PreToolUse" in events
+        assert "SessionStart" in events
+
+    def test_claude_hook_merged_and_idempotent(self):
+        from basic_memory.cli.commands.install_remote import HOOK_MARKER, upsert_claude_hook
+
+        once = upsert_claude_hook({})
+        entries = once["hooks"]["SessionStart"]
+        assert any(HOOK_MARKER in h["command"] for e in entries for h in e["hooks"])
+
+        twice = upsert_claude_hook(once)
+        assert twice == once
+
+    def test_claude_hook_preserves_existing(self):
+        from basic_memory.cli.commands.install_remote import upsert_claude_hook
+
+        existing = {
+            "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "mine"}]}]},
+            "other": 1,
+        }
+        merged = upsert_claude_hook(existing)
+        commands = [h["command"] for e in merged["hooks"]["SessionStart"] for h in e["hooks"]]
+        assert "mine" in commands
+        assert merged["other"] == 1
+
+    def test_kimi_install_with_hooks_flag(self, tmp_path, monkeypatch):
+        from typer.testing import CliRunner
+
+        from basic_memory.cli.main import app as cli_app
+
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        result = CliRunner().invoke(
+            cli_app,
+            [
+                "install",
+                "remote",
+                "--agent",
+                "kimi-code",
+                "--url",
+                "https://x/mcp",
+                "--yes",
+                "--hooks",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        import tomllib
+
+        parsed = tomllib.loads((home / ".kimi-code" / "config.toml").read_text())
+        assert any(h["event"] == "SessionStart" for h in parsed["hooks"])
+
+    def test_no_hooks_without_flag(self, tmp_path, monkeypatch):
+        from typer.testing import CliRunner
+
+        from basic_memory.cli.main import app as cli_app
+
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        result = CliRunner().invoke(
+            cli_app,
+            ["install", "remote", "--agent", "kimi-code", "--url", "https://x/mcp", "--yes"],
+        )
+        assert result.exit_code == 0, result.output
+        assert not (home / ".kimi-code" / "config.toml").exists()
+
+
+class TestStatus:
+    def test_status_reports_unconfigured(self, tmp_path, monkeypatch):
+        from typer.testing import CliRunner
+
+        from basic_memory.cli.main import app as cli_app
+
+        monkeypatch.setenv("HOME", str(tmp_path / "home"))
+        (tmp_path / "home").mkdir()
+        result = CliRunner().invoke(cli_app, ["install", "remote", "--status"])
+        assert result.exit_code == 0, result.output
+        assert "kimi-code" in result.output
+        assert "claude-code" in result.output
+        assert "codex" in result.output
+        assert "not configured" in result.output
+
+    def test_status_reports_installed_kimi(self, tmp_path, monkeypatch):
+        from typer.testing import CliRunner
+
+        from basic_memory.cli.main import app as cli_app
+
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        runner = CliRunner()
+        install = runner.invoke(
+            cli_app,
+            [
+                "install",
+                "remote",
+                "--agent",
+                "kimi-code",
+                "--url",
+                "https://x/mcp",
+                "--yes",
+                "--hooks",
+            ],
+        )
+        assert install.exit_code == 0, install.output
+
+        status = runner.invoke(cli_app, ["install", "remote", "--status", "--agent", "kimi-code"])
+        assert status.exit_code == 0, status.output
+        assert "https://x/mcp" in status.output
+        assert "protocol" in status.output.lower()
+        assert "hook" in status.output.lower()
+
+    def test_status_is_read_only(self, tmp_path, monkeypatch):
+        from typer.testing import CliRunner
+
+        from basic_memory.cli.main import app as cli_app
+
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        CliRunner().invoke(cli_app, ["install", "remote", "--status"])
+        assert not (home / ".kimi-code").exists()
+        assert not (home / ".claude").exists()
