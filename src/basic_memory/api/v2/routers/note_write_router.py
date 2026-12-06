@@ -4,7 +4,7 @@ from dataclasses import asdict
 from typing import Annotated, assert_never
 
 import logfire
-from fastapi import APIRouter, HTTPException, Path
+from fastapi import Request, APIRouter, HTTPException, Path
 
 from basic_memory.deps import (
     AppConfigDep,
@@ -47,8 +47,26 @@ from basic_memory.workspace_context import current_workspace_permalink_context
 router = APIRouter()
 
 
+def _actor_from_headers(request: Request) -> tuple[str | None, str | None]:
+    """Client-asserted provenance headers (spec/SPEC-memory-trust).
+
+    Informational only — any token holder can claim any name; sanitization
+    happens at the authorship stamp. Kind is whitelisted to keep the field
+    meaningful for the review queue.
+    """
+    from basic_memory.mcp.actor_context import ACTOR_KIND_HEADER, ACTOR_NAME_HEADER
+    from basic_memory.services.note_authorship import normalize_note_author
+
+    kind = request.headers.get(ACTOR_KIND_HEADER)
+    if kind not in ("agent", "human"):
+        return None, None
+    name = normalize_note_author(request.headers.get(ACTOR_NAME_HEADER))
+    return kind, name
+
+
 @router.post("/write", response_model=WriteNoteResponse)
 async def write_note(
+    request: Request,
     data: WriteNoteRequest,
     project_id: ProjectExternalIdPathDep,
     project_external_id: Annotated[str, Path(alias="project_id")],
@@ -67,6 +85,7 @@ async def write_note(
         domain="knowledge",
         action="write_note",
     ):
+        actor_kind, actor_name = _actor_from_headers(request)
         # Release the read connection before the mutation opens its own transaction.
         async with session_maker() as session:
             project = await project_repository.get_by_id(session, project_id)
@@ -93,6 +112,8 @@ async def write_note(
                 user_profile_id=None,
                 source="api",
                 expected_checksum=data.expected_checksum,
+                actor_kind=actor_kind,
+                actor_name=actor_name,
             )
         except NoteContentMutationServiceError as error:
             raise HTTPException(status_code=error.status_code, detail=error.detail) from error
