@@ -350,3 +350,56 @@ async def test_mcp_tool_write_stamps_agent_provenance(app: FastAPI, app_config, 
                     )
                 ).text
                 assert "created_by: agent:hosted-seam-test" in content
+
+
+@pytest.mark.asyncio
+async def test_review_queue_lists_agent_notes_until_human_touch(app: FastAPI, app_config):
+    """Task 28: agent-written notes queue for review; a human write clears them."""
+    with _hosted(app, app_config) as hosted:
+        async with AsyncClient(
+            transport=ASGITransport(app=hosted), base_url="http://hosted"
+        ) as client:
+            projects = (await client.get("/v2/projects/")).json()
+            ext = projects["projects"][0]["external_id"]
+
+            write = await client.post(
+                f"/v2/projects/{ext}/knowledge/write",
+                json={
+                    "note": {
+                        "title": "Agent Draft Finding",
+                        "directory": "/",
+                        "content": "# Agent Draft Finding\n\n- [fact] inferred by an agent\n",
+                    },
+                    "overwrite": False,
+                },
+                headers={"X-BM-Actor-Kind": "agent", "X-BM-Actor-Name": "kimi-code"},
+            )
+            assert write.status_code == 200, write.text
+            entity_id = write.json()["entity"]["external_id"]
+
+            queue = await client.get(f"/v2/projects/{ext}/review/queue")
+            assert queue.status_code == 200, queue.text
+            items = queue.json()["items"]
+            assert any(item["external_id"] == entity_id for item in items)
+            queued = next(i for i in items if i["external_id"] == entity_id)
+            assert queued["title"] == "Agent Draft Finding"
+
+            # Human review: rewrite with human provenance (what the UI does).
+            content = (await client.get(f"/v2/projects/{ext}/resource/{entity_id}")).text
+            review = await client.post(
+                f"/v2/projects/{ext}/knowledge/write",
+                json={
+                    "note": {
+                        "title": "Agent Draft Finding",
+                        "directory": "/",
+                        "file_name": "Agent Draft Finding.md",
+                        "content": content,
+                    },
+                    "overwrite": True,
+                },
+                headers={"X-BM-Actor-Kind": "human", "X-BM-Actor-Name": "web-ui"},
+            )
+            assert review.status_code == 200, review.text
+
+            queue_after = await client.get(f"/v2/projects/{ext}/review/queue")
+            assert all(item["external_id"] != entity_id for item in queue_after.json()["items"])

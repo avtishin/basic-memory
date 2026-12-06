@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { getDirectoryStructure, listDirectory } from "../api/directories";
 import { deleteProject } from "../api/projects";
+import { getReviewQueue } from "../api/review";
 import { searchProject } from "../api/search";
 import type { DirectoryNode, SearchResult } from "../api/types";
 import type { ShellContext } from "./Shell";
@@ -29,6 +30,7 @@ export function Project() {
   const [notes, setNotes] = useState<DirectoryNode[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [reviewCount, setReviewCount] = useState<number | null>(null);
   const [results, setResults] = useState<SearchResult[] | null>(null);
   const [searching, setSearching] = useState(false);
 
@@ -42,6 +44,13 @@ export function Project() {
     // to entity ids that 404 under the new project.
     setQuery("");
     setResults(null);
+    getReviewQueue(project.external_id)
+      .then((queue) => {
+        if (!cancelled) setReviewCount(queue.total);
+      })
+      .catch(() => {
+        if (!cancelled) setReviewCount(null);
+      });
     getDirectoryStructure(project.external_id)
       .then((t) => {
         if (!cancelled) setTree(t);
@@ -167,6 +176,19 @@ export function Project() {
             }}
           >
             + New note
+          </button>
+          <button
+            onClick={() => navigate(`/p/${encodeURIComponent(projectName!)}/review`)}
+            style={{
+              padding: "7px 14px",
+              borderRadius: 8,
+              border: "1px solid var(--border)",
+              background: reviewCount ? "var(--accent-soft)" : "var(--panel-2)",
+              color: "var(--text)",
+              fontSize: 13,
+            }}
+          >
+            Review{reviewCount ? ` (${reviewCount})` : ""}
           </button>
           <button
             onClick={removeProject}
