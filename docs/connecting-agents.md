@@ -191,3 +191,21 @@ Both work; the pattern that scales for multi-agent memory:
   storage) over committing tokens into repo-level config files.
 - Rotate by changing `BASIC_MEMORY_AUTH_TOKEN` on the server and updating
   clients; old tokens stop working immediately.
+
+## Skills library (V2)
+
+Skills can live as notes in a dedicated `skills` project — one source of
+truth, synced by the same mechanisms as memory, materialized per host:
+
+```bash
+bm skills push ./my-skill/SKILL.md      # adopt a local skill into memory
+bm skills pull --agent kimi-code        # materialize into the host's skills dir
+bm skills list                          # project vs installed, with drift
+```
+
+Skill notes are ordinary notes: edit them in the web UI or over MCP, then
+`bm skills pull` on each machine. Files written by `pull` carry a marker and
+are safe to re-pull; hand-written skills with the same name are reported as
+conflicts and never overwritten. Materialized SKILL.md files keep
+`name`/`description` in frontmatter (the write path may add `title`/`type`/
+`permalink` keys, which hosts ignore).

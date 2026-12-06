@@ -1,0 +1,75 @@
+"""Tests for the skills-library core helpers."""
+
+import pytest
+
+from basic_memory.skills_library import (
+    MANAGED_MARKER,
+    SkillNoteError,
+    host_skills_dir,
+    is_managed_skill_file,
+    parse_skill_note,
+    render_managed_skill_file,
+    skill_note_directory,
+)
+
+VALID_SKILL = """\
+---
+name: my-skill
+description: "Does a thing. Use when the thing is needed."
+---
+
+# My Skill
+
+Body content.
+"""
+
+
+class TestParseSkillNote:
+    def test_parses_name_and_description(self):
+        skill = parse_skill_note(VALID_SKILL)
+        assert skill.name == "my-skill"
+        assert "Does a thing" in skill.description
+
+    def test_missing_frontmatter_fails_loudly(self):
+        with pytest.raises(SkillNoteError, match="frontmatter"):
+            parse_skill_note("# Just markdown\n")
+
+    def test_missing_name_fails_loudly(self):
+        with pytest.raises(SkillNoteError, match="name"):
+            parse_skill_note('---\ndescription: "d"\n---\nbody\n')
+
+    def test_missing_description_fails_loudly(self):
+        with pytest.raises(SkillNoteError, match="description"):
+            parse_skill_note("---\nname: x\n---\nbody\n")
+
+    def test_invalid_name_rejected(self):
+        with pytest.raises(SkillNoteError, match="name"):
+            parse_skill_note('---\nname: "Bad Name!"\ndescription: "d"\n---\nbody\n')
+
+
+class TestManagedFiles:
+    def test_marker_survives_round_trip(self):
+        rendered = render_managed_skill_file(VALID_SKILL)
+        assert is_managed_skill_file(rendered)
+        # Frontmatter stays first — hosts parse SKILL.md frontmatter at the
+        # start of the file, so the marker must not precede it.
+        assert rendered.startswith("---")
+
+    def test_unmanaged_file_not_detected(self):
+        assert not is_managed_skill_file(VALID_SKILL)
+
+
+class TestPaths:
+    def test_skill_note_directory(self):
+        assert skill_note_directory("my-skill") == "my-skill"
+
+    def test_host_skills_dirs(self, monkeypatch, tmp_path):
+        monkeypatch.setenv("HOME", str(tmp_path))
+        assert host_skills_dir("claude-code") == tmp_path / ".claude" / "skills"
+        assert host_skills_dir("kimi-code") == tmp_path / ".kimi-code" / "skills"
+        assert host_skills_dir("codex") == tmp_path / ".codex" / "skills"
+        with pytest.raises(SkillNoteError):
+            host_skills_dir("unknown")
+
+    def test_marker_is_stable(self):
+        assert MANAGED_MARKER in render_managed_skill_file(VALID_SKILL)
