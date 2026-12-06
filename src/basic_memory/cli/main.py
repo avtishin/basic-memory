@@ -47,6 +47,7 @@ if not _version_only_invocation(sys.argv[1:]):
         import_memory_json,
         inspect,
         install,
+        install_remote,
         man,
         mcp,
         okf,
