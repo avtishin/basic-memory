@@ -152,3 +152,42 @@ async def test_drafts_excluded_from_pull_and_promoted(client, test_project):
     trees_after = await skill_trees(client, test_project.external_id)
     assert "draft-skill" in trees_after
     assert await draft_skill_names(client, test_project.external_id) == []
+
+
+async def test_export_round_trips_pushed_folder(client, test_project, tmp_path_factory):
+    """Task 33: push folder -> export produces the original portable tree."""
+    from basic_memory.cli.commands.skills import push_skill_folder, skill_trees
+    from basic_memory.skills_library import export_skill_tree
+
+    root = tmp_path_factory.mktemp("export-src") / "roundtrip-skill"
+    (root / "references").mkdir(parents=True)
+    (root / "scripts").mkdir()
+    skill_md = (
+        "---\n"
+        "name: roundtrip-skill\n"
+        'description: "Round trip. Use for export tests."\n'
+        "---\n\n# Roundtrip\n"
+    )
+    (root / "SKILL.md").write_text(skill_md)
+    (root / "references" / "notes.md").write_text("# Notes\n\nsome reference\n")
+    (root / "scripts" / "run.py").write_text("print('rt')\n")
+
+    await push_skill_folder(client, test_project.external_id, root)
+    trees = await skill_trees(client, test_project.external_id)
+    exported = export_skill_tree(trees["roundtrip-skill"])
+
+    # Frontmatter is compared semantically: the canonical write path
+    # re-serializes YAML (e.g. drops redundant quotes) — same data, new bytes.
+    import yaml
+
+    def split(doc: str) -> tuple[dict, str]:
+        head, body = doc.split("---\n", 2)[1:]
+        return yaml.safe_load(head), body
+
+    exported_fm, exported_body = split(exported["SKILL.md"])
+    original_fm, original_body = split(skill_md)
+    assert exported_fm == original_fm
+    assert exported_body == original_body
+    # Non-frontmatter payloads are byte-identical.
+    assert exported["references/notes.md"] == "# Notes\n\nsome reference\n"
+    assert exported["scripts/run.py"] == "print('rt')\n"
