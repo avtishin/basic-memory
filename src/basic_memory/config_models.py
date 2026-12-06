@@ -742,6 +742,14 @@ class BasicMemoryConfig(BaseSettings):
         description="API key for cloud access (bmc_ prefixed). Account-level, not per-project.",
     )
 
+    consolidation_time: Optional[str] = Field(
+        default=None,
+        description=(
+            "Daily local time (HH:MM) for the hosted maintenance pass; unset disables it. "
+            "The pass is report-only: it writes maintenance/<date>.md notes."
+        ),
+    )
+
     auth_token: Optional[str] = Field(
         default=None,
         description=(
@@ -750,6 +758,17 @@ class BasicMemoryConfig(BaseSettings):
             "public binds are refused."
         ),
     )
+
+    @field_validator("consolidation_time")
+    @classmethod
+    def validate_consolidation_time(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        import re as _re
+
+        if not _re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value.strip()):
+            raise ValueError("consolidation_time must be HH:MM (24h local time)")
+        return value.strip()
 
     @field_validator("auth_token")
     @classmethod

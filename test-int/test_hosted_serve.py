@@ -403,3 +403,66 @@ async def test_review_queue_lists_agent_notes_until_human_touch(app: FastAPI, ap
 
             queue_after = await client.get(f"/v2/projects/{ext}/review/queue")
             assert all(item["external_id"] != entity_id for item in queue_after.json()["items"])
+
+
+@pytest.mark.asyncio
+async def test_maintenance_report_and_run(app: FastAPI, app_config, test_project):
+    """Task 30: report finds seeded issues; run writes the maintenance note."""
+    with _hosted(app, app_config) as hosted:
+        async with AsyncClient(
+            transport=ASGITransport(app=hosted), base_url="http://hosted"
+        ) as client:
+            ext = test_project.external_id
+            # Seed: duplicate titles + a broken wikilink.
+            for directory in ("a", "b"):
+                await client.post(
+                    f"/v2/projects/{ext}/knowledge/write",
+                    json={
+                        "note": {
+                            "title": "Duplicate Plan",
+                            "directory": directory,
+                            "content": "# Duplicate Plan\n\nSee [[Missing Target]]\n",
+                        },
+                        "overwrite": False,
+                    },
+                )
+
+            report = await client.get(f"/v2/projects/{ext}/maintenance/report")
+            assert report.status_code == 200, report.text
+            payload = report.json()
+            assert "Duplicate Plan" in payload["duplicate_titles"]
+            assert any("Missing Target" in link for link in payload["broken_links"])
+            assert payload["is_clean"] is False
+
+            run = await client.post(f"/v2/projects/{ext}/maintenance/run")
+            assert run.status_code == 200, run.text
+            note_path = run.json()["note_file_path"]
+            assert note_path.startswith("maintenance/")
+
+            # The report note is retrievable and stamped agent:maintenance.
+            listing = (
+                await client.get(
+                    f"/v2/projects/{ext}/directory/list",
+                    params={"dir_name": "/maintenance", "depth": 1},
+                )
+            ).json()
+            note = next(n for n in listing["nodes"] if n.get("type") == "file")
+            content = (await client.get(f"/v2/projects/{ext}/resource/{note['external_id']}")).text
+            assert "Duplicate Plan" in content
+            assert "created_by: agent:maintenance" in content
+
+
+@pytest.mark.asyncio
+async def test_maintenance_scheduler_registered_only_when_configured(app: FastAPI, app_config):
+    """The daily task exists iff consolidation_time is set, and cancels on shutdown."""
+    scheduled_config = app_config.model_copy(update={"consolidation_time": "04:00"})
+    with _hosted(app, scheduled_config) as hosted:
+        async with hosted.router.lifespan_context(hosted):
+            task = getattr(app.state, "maintenance_task", None)
+            assert task is not None and not task.done()
+        assert task.cancelled() or task.cancelling()
+
+    with _hosted(app, app_config) as hosted:
+        app.state.maintenance_task = None
+        async with hosted.router.lifespan_context(hosted):
+            assert getattr(app.state, "maintenance_task", None) is None

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
-import { getProjectStatus } from "../api/projects";
+import { getProjectStatus, runMaintenance } from "../api/projects";
 import type { ProjectIndexStatus } from "../api/projects";
 import type { ProjectItem } from "../api/types";
 import type { ShellContext } from "./Shell";
@@ -12,6 +12,22 @@ const phaseColor = (phase: string): string =>
 export function Status() {
   const { projects } = useOutletContext<ShellContext>();
   const [statuses, setStatuses] = useState<Record<string, ProjectIndexStatus | string>>({});
+  const [maintenanceNote, setMaintenanceNote] = useState<Record<string, string>>({});
+
+  async function runPass(externalId: string) {
+    try {
+      const result = await runMaintenance(externalId);
+      setMaintenanceNote((prev) => ({
+        ...prev,
+        [externalId]: result.is_clean ? "clean" : `report: ${result.note_file_path}`,
+      }));
+    } catch (err) {
+      setMaintenanceNote((prev) => ({
+        ...prev,
+        [externalId]: err instanceof Error ? err.message : "failed",
+      }));
+    }
+  }
 
   useEffect(() => {
     if (!projects) return;
@@ -41,6 +57,7 @@ export function Status() {
             <th style={cell}>Files on disk</th>
             <th style={cell}>Indexed entities</th>
             <th style={cell}>Last indexed</th>
+            <th style={cell}>Maintenance</th>
           </tr>
         </thead>
         <tbody>
@@ -51,7 +68,7 @@ export function Status() {
               <tr key={project.external_id} style={{ borderTop: "1px solid var(--border)" }}>
                 <td style={cell}>{project.name}</td>
                 {typeof status === "string" ? (
-                  <td style={{ ...cell, color: "var(--danger)" }} colSpan={4}>
+                  <td style={{ ...cell, color: "var(--danger)" }} colSpan={5}>
                     {status}
                   </td>
                 ) : (
@@ -72,6 +89,26 @@ export function Status() {
                       {loaded && status.readiness.last_indexed_at
                         ? new Date(status.readiness.last_indexed_at).toLocaleString()
                         : "—"}
+                    </td>
+                    <td style={cell}>
+                      <button
+                        onClick={() => runPass(project.external_id)}
+                        style={{
+                          padding: "4px 10px",
+                          borderRadius: 7,
+                          border: "1px solid var(--border)",
+                          background: "var(--panel-2)",
+                          color: "var(--text)",
+                          fontSize: 12,
+                        }}
+                      >
+                        Run pass
+                      </button>
+                      {maintenanceNote[project.external_id] && (
+                        <span style={{ marginLeft: 8, fontSize: 11.5, color: "var(--text-dim)" }}>
+                          {maintenanceNote[project.external_id]}
+                        </span>
+                      )}
                     </td>
                   </>
                 )}

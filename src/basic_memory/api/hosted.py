@@ -163,6 +163,40 @@ def _mount_ui(app: FastAPI, ui_dist: Path | None) -> None:
         return HTMLResponse((ui_dist / "index.html").read_text())
 
 
+async def _maintenance_loop(app: FastAPI, config: BasicMemoryConfig) -> None:
+    """Daily consolidation pass: POST /maintenance/run for every project.
+
+    The loop must outlive individual failures — a broken pass (database
+    restart, bad project state) is logged and retried at the next slot
+    instead of killing the schedule until the next server restart.
+    """
+    import asyncio
+    from datetime import datetime
+
+    import httpx
+    from httpx import ASGITransport
+
+    from basic_memory.maintenance import seconds_until_next
+
+    assert config.consolidation_time is not None  # caller guarantees
+    while True:
+        await asyncio.sleep(seconds_until_next(config.consolidation_time, datetime.now()))
+        try:
+            headers = {"Authorization": f"Bearer {config.auth_token}"} if config.auth_token else {}
+            async with httpx.AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://maintenance", headers=headers
+            ) as client:
+                listing = await client.get("/v2/projects/")
+                listing.raise_for_status()
+                for project in listing.json().get("projects", []):
+                    response = await client.post(
+                        f"/v2/projects/{project['external_id']}/maintenance/run"
+                    )
+                    response.raise_for_status()
+        except Exception:
+            logger.exception("Scheduled maintenance pass failed; retrying at the next slot")
+
+
 def create_hosted_app(config: BasicMemoryConfig, *, ui_dist: Path | None) -> FastAPI:
     """Assemble the single-process hosted app: REST API + MCP + web UI.
 
@@ -211,9 +245,24 @@ def create_hosted_app(config: BasicMemoryConfig, *, ui_dist: Path | None) -> Fas
 
     @asynccontextmanager
     async def hosted_lifespan(app_: FastAPI) -> AsyncIterator[None]:
+        import asyncio
+
+        maintenance_task: asyncio.Task[None] | None = None
         async with original_lifespan(app_):
             async with mcp_app.lifespan(mcp_app):
-                yield
+                # Trigger: consolidation_time configured (opt-in).
+                # Why: sleep-time maintenance runs inside the one hosted process;
+                #      a separate scheduler service would violate the one-process
+                #      topology the Railway volume forces.
+                # Outcome: a daily task posts /maintenance/run for every project.
+                if config.consolidation_time is not None:
+                    maintenance_task = asyncio.create_task(_maintenance_loop(api_app, config))
+                    api_app.state.maintenance_task = maintenance_task
+                try:
+                    yield
+                finally:
+                    if maintenance_task is not None:
+                        maintenance_task.cancel()
 
     api_app.router.lifespan_context = hosted_lifespan
 

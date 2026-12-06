@@ -27,6 +27,7 @@ from basic_memory.api.v2.routers import (
     schema_router as v2_schema,
     inspect_router as v2_inspect,
     review_router as v2_review,
+    maintenance_router as v2_maintenance,
 )
 import logfire
 from basic_memory.index.note_content_materialization import drain_pending_materializations
@@ -158,6 +159,7 @@ app.include_router(v2_importer, prefix="/v2/projects/{project_id}")
 app.include_router(v2_schema, prefix="/v2/projects/{project_id}")
 app.include_router(v2_inspect, prefix="/v2/projects/{project_id}")
 app.include_router(v2_review, prefix="/v2/projects/{project_id}")
+app.include_router(v2_maintenance, prefix="/v2/projects/{project_id}")
 app.include_router(v2_project, prefix="/v2")
 # Database-scoped search: one query over an explicit set of projects.
 app.include_router(v2_scoped_search, prefix="/v2")
