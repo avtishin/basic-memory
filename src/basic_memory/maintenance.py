@@ -8,8 +8,8 @@ acting on the report is human/agent work (the memory-curate skill).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from datetime import date
+from dataclasses import dataclass
+from datetime import date, datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,7 +57,7 @@ def render_report_note(report: MaintenanceReport) -> str:
         "---",
         f"title: Maintenance {report.day.isoformat()}",
         "type: maintenance-report",
-        f"tags: [maintenance]",
+        "tags: [maintenance]",
         "---",
         "",
         f"# Maintenance {report.day.isoformat()}",
@@ -67,7 +67,12 @@ def render_report_note(report: MaintenanceReport) -> str:
         "",
     ]
     if report.is_clean:
-        lines += ["## All clear", "", "- [fact] No orphans, duplicates, broken links, or stale drafts found.", ""]
+        lines += [
+            "## All clear",
+            "",
+            "- [fact] No orphans, duplicates, broken links, or stale drafts found.",
+            "",
+        ]
         return "\n".join(lines)
 
     def section(heading: str, category: str, items: tuple[str, ...]) -> None:
@@ -87,3 +92,14 @@ def render_report_note(report: MaintenanceReport) -> str:
 def maintenance_note_path(day: date) -> tuple[str, str]:
     """(directory, file_name) for the report note."""
     return "maintenance", f"{day.isoformat()}.md"
+
+
+def seconds_until_next(hhmm: str, now: "datetime") -> float:
+    """Seconds from `now` until the next local HH:MM (today or tomorrow)."""
+    from datetime import timedelta
+
+    hour, minute = (int(part) for part in hhmm.split(":"))
+    target = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    if target <= now:
+        target += timedelta(days=1)
+    return (target - now).total_seconds()

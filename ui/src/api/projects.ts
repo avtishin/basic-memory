@@ -32,3 +32,15 @@ export interface ProjectIndexStatus {
 export function getProjectStatus(externalId: string): Promise<ProjectIndexStatus> {
   return apiFetch<ProjectIndexStatus>(`/v2/projects/${externalId}/status`);
 }
+
+export interface MaintenanceRunResult {
+  day: string;
+  is_clean: boolean;
+  note_file_path: string;
+}
+
+export function runMaintenance(externalId: string): Promise<MaintenanceRunResult> {
+  return apiFetch<MaintenanceRunResult>(`/v2/projects/${externalId}/maintenance/run`, {
+    method: "POST",
+  });
+}
