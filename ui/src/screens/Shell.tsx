@@ -92,17 +92,24 @@ function navLinkStyle({ isActive }: { isActive: boolean }): React.CSSProperties 
  * App shell behind the token gate: project sidebar + routed content.
  * The active project survives reloads via localStorage.
  */
+export interface ShellContext {
+  projects: ProjectItem[] | null;
+  refreshProjects: () => void;
+}
+
 export function Shell() {
   const [projects, setProjects] = useState<ProjectItem[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const { projectName } = useParams();
   const navigate = useNavigate();
 
-  useEffect(() => {
+  function refreshProjects() {
     listProjects()
       .then((list) => setProjects(list.projects))
       .catch((err) => setLoadError(err instanceof Error ? err.message : "Failed to load projects"));
-  }, []);
+  }
+
+  useEffect(refreshProjects, []);
 
   useEffect(() => {
     if (projectName) setActiveProjectName(projectName);
@@ -173,7 +180,7 @@ export function Shell() {
         </div>
       </aside>
       <main style={{ overflow: "hidden", display: "flex", flexDirection: "column" }}>
-        <Outlet context={{ projects }} />
+        <Outlet context={{ projects, refreshProjects } satisfies ShellContext} />
       </main>
     </div>
   );

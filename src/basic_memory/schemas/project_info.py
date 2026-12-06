@@ -159,7 +159,13 @@ class ProjectInfoRequest(BaseModel):
     """Request model for switching projects."""
 
     name: str = Field(..., description="Name of the project to switch to")
-    path: str = Field(..., description="Path to the project directory")
+    path: Optional[str] = Field(
+        None,
+        description=(
+            "Path to the project directory. When omitted, the project is created "
+            "under the configured project_root (BASIC_MEMORY_PROJECT_ROOT)."
+        ),
+    )
     set_default: bool = Field(..., description="Set the project as the default")
 
 

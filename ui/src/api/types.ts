@@ -49,3 +49,22 @@ export interface EntityResponse {
 export interface WriteNoteResult {
   kind: "created" | "updated";
 }
+
+export interface SearchResult {
+  title: string;
+  type: string;
+  score: number;
+  external_id?: string | null;
+  permalink?: string | null;
+  file_path: string;
+  matched_chunk?: string | null;
+  updated_at?: string | null;
+}
+
+export interface SearchResponse {
+  results: SearchResult[];
+  current_page: number;
+  page_size: number;
+  total: number;
+  has_more: boolean;
+}
