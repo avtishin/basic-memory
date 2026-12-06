@@ -35,7 +35,7 @@ def captured_run(monkeypatch) -> dict[str, Any]:
     import basic_memory.api.hosted as hosted_module
 
     sentinel_app = object()
-    monkeypatch.setattr(hosted_module, "create_hosted_app", lambda config: sentinel_app)
+    monkeypatch.setattr(hosted_module, "create_hosted_app", lambda config, **kwargs: sentinel_app)
 
     import uvicorn
 

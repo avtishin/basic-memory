@@ -138,19 +138,37 @@ def _mount_ui(app: FastAPI, ui_dist: Path | None) -> None:
 
         return
 
-    from fastapi.staticfiles import StaticFiles
+    from fastapi import HTTPException
+    from fastapi.responses import FileResponse
 
-    # html=True serves index.html at "/" and falls back for asset paths; SPA
-    # routes are handled client-side by the bundle's router.
-    app.mount("/", StaticFiles(directory=ui_dist, html=True), name="ui")
+    resolved_dist = ui_dist.resolve()
+
+    # Static assets under /assets, plus an SPA fallback: client-side routes
+    # (/p/<project>/note/<id>) must serve index.html on reload instead of 404.
+    # Registered after all API routers, so only unmatched paths arrive here;
+    # unknown API paths still answer with a JSON 404, not HTML.
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def spa_fallback(full_path: str):
+        if full_path.startswith(("v2/", "proxy/", "mcp")):
+            raise HTTPException(status_code=404)
+        candidate = (ui_dist / full_path).resolve()
+        if full_path and candidate.is_file() and candidate.is_relative_to(resolved_dist):
+            return FileResponse(candidate)
+        # Read per request: a redeployed bundle changes asset hashes, and a
+        # cached index.html would point at files that no longer exist.
+        return HTMLResponse((ui_dist / "index.html").read_text())
 
 
-def create_hosted_app(config: BasicMemoryConfig, *, ui_dist: Path | None = None) -> FastAPI:
+def create_hosted_app(config: BasicMemoryConfig, *, ui_dist: Path | None) -> FastAPI:
     """Assemble the single-process hosted app: REST API + MCP + web UI.
 
     Mutates and returns the shared FastAPI application from
     ``basic_memory.api.app`` — `serve` is its own process, so the shared
     instance is safe to extend, and in-process ASGI clients keep working.
+
+    ``ui_dist`` is explicit (no ambient auto-detection): the CLI passes
+    ``default_ui_dist()``, tests pass a fixture path or None for the
+    placeholder.
     """
     from basic_memory.api.app import app as api_app
     from basic_memory.mcp.server import mcp as mcp_server
@@ -214,5 +232,5 @@ def create_hosted_app(config: BasicMemoryConfig, *, ui_dist: Path | None = None)
     )
     api_app.router.routes.append(Mount("/mcp", app=mcp_app))
 
-    _mount_ui(api_app, ui_dist if ui_dist is not None else default_ui_dist())
+    _mount_ui(api_app, ui_dist)
     return api_app

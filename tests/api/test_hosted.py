@@ -132,6 +132,36 @@ class TestUiMount:
         assert response.status_code == 200
         assert "real ui" in response.text
 
+    def test_spa_fallback_serves_index_for_deep_paths(self, tmp_path):
+        """Client-side routes like /p/demo must not 404 on a page reload."""
+        from fastapi import FastAPI
+        from starlette.testclient import TestClient
+
+        from basic_memory.api.hosted import _mount_ui
+
+        (tmp_path / "index.html").write_text("<html>real ui</html>")
+        app = FastAPI()
+        _mount_ui(app, tmp_path)
+
+        response = TestClient(app).get("/p/demo/note/123")
+        assert response.status_code == 200
+        assert "real ui" in response.text
+
+    def test_spa_fallback_does_not_swallow_api_paths(self, tmp_path):
+        """Unknown /v2 paths stay API 404s, not HTML."""
+        from fastapi import FastAPI
+        from starlette.testclient import TestClient
+
+        from basic_memory.api.hosted import _mount_ui
+
+        (tmp_path / "index.html").write_text("<html>real ui</html>")
+        app = FastAPI()
+        _mount_ui(app, tmp_path)
+
+        response = TestClient(app).get("/v2/nonexistent")
+        assert response.status_code == 404
+        assert "real ui" not in response.text
+
     def test_placeholder_route_serves_without_bundle(self):
         from fastapi import FastAPI
         from starlette.testclient import TestClient
