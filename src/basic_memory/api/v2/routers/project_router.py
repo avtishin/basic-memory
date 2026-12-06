@@ -66,7 +66,7 @@ from basic_memory.schemas.v2 import (
     ProjectResolveRequest,
     ProjectResolveResponse,
 )
-from basic_memory.utils import normalize_project_path, generate_permalink
+from basic_memory.utils import normalize_project_path, generate_permalink, resolve_path_within_root
 
 # ReadCacheRoute serves the cached project resolve; routes without cached_read run
 # unchanged.
@@ -216,8 +216,13 @@ async def add_project(
                     "is not configured"
                 ),
             )
+        # Resolve through the same helper the service uses, so a symlinked
+        # project_root cannot make an idempotent re-create compare an
+        # unresolved default against the stored resolved path and 400.
         project_data.path = str(
-            FsPath(app_config.project_root) / generate_permalink(project_data.name)
+            resolve_path_within_root(
+                generate_permalink(project_data.name), FsPath(app_config.project_root)
+            )
         )
 
     # Check if project already exists before attempting to add

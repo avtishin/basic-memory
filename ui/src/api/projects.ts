@@ -18,3 +18,17 @@ export function createProject(
 export function deleteProject(externalId: string): Promise<unknown> {
   return apiFetch(`/v2/projects/${externalId}?delete_notes=false`, { method: "DELETE" });
 }
+
+export interface ProjectIndexStatus {
+  total_files: number;
+  readiness: {
+    phase: string;
+    last_indexed_at: string | null;
+    files_on_disk: number;
+    indexed_entities: number;
+  };
+}
+
+export function getProjectStatus(externalId: string): Promise<ProjectIndexStatus> {
+  return apiFetch<ProjectIndexStatus>(`/v2/projects/${externalId}/status`);
+}

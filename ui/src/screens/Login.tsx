@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { setToken, validateToken } from "../api/client";
+import { ApiError, setToken, validateToken } from "../api/client";
 
 const styles = {
   wrap: {
@@ -76,8 +76,12 @@ export function Login({ onSuccess }: { onSuccess: () => void }) {
       } else {
         setError("Invalid token. Check the value and try again.");
       }
-    } catch {
-      setError("Could not reach the server. Is basic-memory serve running?");
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? `Server returned ${err.status}. Check the server logs.`
+          : "Could not reach the server. Is basic-memory serve running?",
+      );
     } finally {
       setBusy(false);
     }

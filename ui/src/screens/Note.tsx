@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router-dom";
+import DOMPurify from "dompurify";
 import { marked } from "marked";
 import { getEntity, getNoteContent, saveNote, deleteNote } from "../api/notes";
 import type { ProjectItem } from "../api/types";
@@ -10,10 +11,14 @@ function renderMarkdown(source: string): string {
   // shows the raw bytes, frontmatter included).
   const body = source.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
   const html = marked.parse(body, { async: false }) as string;
-  return html.replace(
+  const withWikilinks = html.replace(
     /\[\[([^\]]+)\]\]/g,
     '<a class="wiki" href="#" onclick="return false">$1</a>',
   );
+  // Notes can be written by agents and importers from untrusted sources, and
+  // the bearer token lives in localStorage — unsanitized HTML here would be
+  // instance compromise, not just defacement. Sanitize the final HTML.
+  return DOMPurify.sanitize(withWikilinks);
 }
 
 const styles = {
@@ -86,20 +91,32 @@ export function Note() {
 
   useEffect(() => {
     if (!project || !entityId) return;
+    let cancelled = false;
     setContent(null);
     setError(null);
     Promise.all([getEntity(project.external_id, entityId), getNoteContent(project.external_id, entityId)])
       .then(([entity, raw]) => {
+        if (cancelled) return;
         setTitle(entity.title);
         setFilePath(entity.file_path);
         setContent(raw);
         setDraft(raw);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load note"));
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load note");
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [project?.external_id, entityId]);
 
   const rendered = useMemo(() => (content !== null ? renderMarkdown(content) : ""), [content]);
-  const draftRendered = useMemo(() => renderMarkdown(draft), [draft]);
+  // Parse the draft only while editing — a full re-parse per keystroke on a
+  // large note is visibly janky, and view mode never shows it.
+  const draftRendered = useMemo(
+    () => (editing ? renderMarkdown(draft) : ""),
+    [editing, draft],
+  );
   const dirty = content !== null && draft !== content;
 
   async function save() {
@@ -109,12 +126,16 @@ export function Note() {
     const directory = filePath.split("/").slice(0, -1).join("/") || "/";
     const fileName = filePath.split("/").pop() ?? `${title}.md`;
     try {
-      await saveNote(project.external_id, {
+      const result = await saveNote(project.external_id, {
         title,
         directory,
         file_name: fileName,
         content: draft,
       });
+      if (result.kind !== "created" && result.kind !== "updated") {
+        setError(`Save did not land: ${result.kind.replace("_", " ")}`);
+        return;
+      }
       setContent(draft);
       setEditing(false);
     } catch (err) {
@@ -148,16 +169,18 @@ export function Note() {
     <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
       <header style={styles.header}>
         <div style={styles.crumbs}>
-          <a
-            href="#"
-            onClick={(e) => {
-              e.preventDefault();
-              navigate(`/p/${encodeURIComponent(projectName!)}`);
+          <button
+            onClick={() => navigate(`/p/${encodeURIComponent(projectName!)}`)}
+            style={{
+              color: "inherit",
+              background: "none",
+              border: 0,
+              padding: 0,
+              fontSize: "inherit",
             }}
-            style={{ color: "inherit" }}
           >
             ← {projectName}
-          </a>
+          </button>
           &nbsp;›&nbsp; {filePath}
         </div>
         <div style={{ flex: 1 }} />

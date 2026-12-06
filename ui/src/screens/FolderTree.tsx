@@ -36,6 +36,7 @@ function FolderRow({
     <>
       <button
         style={{ ...rowStyle(active), paddingLeft: 8 + depth * 16 }}
+        aria-expanded={hasChildren ? open : undefined}
         onClick={() => {
           onSelect(path);
           if (hasChildren) setOpen(!open);

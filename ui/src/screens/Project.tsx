@@ -34,20 +34,49 @@ export function Project() {
 
   useEffect(() => {
     if (!project) return;
+    let cancelled = false;
     setTree(null);
     setSelectedDir("/");
     setError(null);
+    // Search belongs to the project it ran in — stale results would navigate
+    // to entity ids that 404 under the new project.
+    setQuery("");
+    setResults(null);
     getDirectoryStructure(project.external_id)
-      .then(setTree)
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load folders"));
+      .then((t) => {
+        if (!cancelled) setTree(t);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load folders");
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [project?.external_id]);
 
   useEffect(() => {
     if (!project) return;
+    let cancelled = false;
     setNotes(null);
     listDirectory(project.external_id, selectedDir)
-      .then((page) => setNotes(page.nodes.filter((n) => n.type === "file")))
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load notes"));
+      .then((page) => {
+        if (cancelled) return;
+        // Markdown notes only: binary file entities (pdf, images) have no
+        // editor here and would 422 on save.
+        setNotes(
+          page.nodes.filter(
+            (n) =>
+              n.type === "file" &&
+              (n.file_path?.endsWith(".md") || n.file_path?.endsWith(".markdown")),
+          ),
+        );
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load notes");
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [project?.external_id, selectedDir]);
 
   if (projects && !project) {

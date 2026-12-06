@@ -48,6 +48,11 @@ class HostedAuthRequiredError(RuntimeError):
 # FastMCP's own token verifier; static UI and the login screen stay open.
 GUARDED_PREFIXES = ("/v2", "/proxy")
 
+# Exact paths guarded alongside the prefixes: the FastAPI schema surface ships
+# enabled on the shared app, and an auth-hardened public bind must not serve it
+# anonymously.
+GUARDED_EXACT_PATHS = frozenset({"/docs", "/redoc", "/openapi.json"})
+
 
 class BearerAuthMiddleware:
     """Pure ASGI bearer-token gate for the hosted API surface.
@@ -63,11 +68,9 @@ class BearerAuthMiddleware:
         self._expected = f"Bearer {auth_token}".encode() if auth_token else None
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if (
-            self._expected is None
-            or scope["type"] != "http"
-            or not scope["path"].startswith(GUARDED_PREFIXES)
-        ):
+        path = scope.get("path", "")
+        guarded = path.startswith(GUARDED_PREFIXES) or path in GUARDED_EXACT_PATHS
+        if self._expected is None or scope["type"] != "http" or not guarded:
             await self._app(scope, receive, send)
             return
 
@@ -133,7 +136,7 @@ def _mount_ui(app: FastAPI, ui_dist: Path | None) -> None:
         logger.info("No web UI bundle found; serving placeholder page at /")
 
         @app.get("/", response_class=HTMLResponse, include_in_schema=False)
-        async def placeholder() -> str:  # pragma: no cover - trivial
+        async def placeholder() -> str:
             return PLACEHOLDER_PAGE
 
         return
@@ -149,7 +152,8 @@ def _mount_ui(app: FastAPI, ui_dist: Path | None) -> None:
     # unknown API paths still answer with a JSON 404, not HTML.
     @app.get("/{full_path:path}", include_in_schema=False)
     async def spa_fallback(full_path: str):
-        if full_path.startswith(("v2/", "proxy/", "mcp")):
+        first_segment = full_path.split("/", 1)[0]
+        if first_segment in ("v2", "proxy", "mcp"):
             raise HTTPException(status_code=404)
         candidate = (ui_dist / full_path).resolve()
         if full_path and candidate.is_file() and candidate.is_relative_to(resolved_dist):
@@ -188,6 +192,10 @@ def create_hosted_app(config: BasicMemoryConfig, *, ui_dist: Path | None) -> Fas
                 }
             }
         )
+    else:
+        # Deliberate: a tokenless (loopback) hosted app runs /mcp without auth
+        # even if a previous in-process assembly configured a verifier.
+        mcp_server.auth = None
 
     mcp_app = mcp_server.http_app(
         path="/",

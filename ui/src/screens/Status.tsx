@@ -1,18 +1,9 @@
 import { useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
-import { apiFetch } from "../api/client";
+import { getProjectStatus } from "../api/projects";
+import type { ProjectIndexStatus } from "../api/projects";
 import type { ProjectItem } from "../api/types";
 import type { ShellContext } from "./Shell";
-
-interface IndexStatus {
-  total_files: number;
-  readiness: {
-    phase: string;
-    last_indexed_at: string | null;
-    files_on_disk: number;
-    indexed_entities: number;
-  };
-}
 
 const phaseColor = (phase: string): string =>
   phase === "ready" ? "#4caf7d" : phase === "error" ? "var(--danger)" : "var(--accent)";
@@ -20,15 +11,13 @@ const phaseColor = (phase: string): string =>
 /** Per-project index/sync status, one row per project. */
 export function Status() {
   const { projects } = useOutletContext<ShellContext>();
-  const [statuses, setStatuses] = useState<Record<string, IndexStatus | string>>({});
+  const [statuses, setStatuses] = useState<Record<string, ProjectIndexStatus | string>>({});
 
   useEffect(() => {
     if (!projects) return;
     for (const project of projects) {
-      apiFetch<IndexStatus>(`/v2/projects/${project.external_id}/status`)
-        .then((status) =>
-          setStatuses((prev) => ({ ...prev, [project.external_id]: status })),
-        )
+      getProjectStatus(project.external_id)
+        .then((status) => setStatuses((prev) => ({ ...prev, [project.external_id]: status })))
         .catch((err) =>
           setStatuses((prev) => ({
             ...prev,

@@ -45,20 +45,20 @@ export function ProjectCreate() {
       <div style={{ color: "var(--text-dim)", fontSize: 12.5 }}>Home › New project</div>
       <h1 style={{ fontSize: 20, fontWeight: 650, margin: "4px 0 20px" }}>New project</h1>
 
-      <label style={{ display: "block", fontSize: 12, color: "var(--text-dim)", marginBottom: 6 }}>
+      <label htmlFor="pc-name" style={{ display: "block", fontSize: 12, color: "var(--text-dim)", marginBottom: 6 }}>
         Name
       </label>
-      <input
+      <input id="pc-name"
         style={{ ...input, marginBottom: 14 }}
         value={name}
         onChange={(e) => setName(e.target.value)}
         autoFocus
       />
 
-      <label style={{ display: "block", fontSize: 12, color: "var(--text-dim)", marginBottom: 6 }}>
+      <label htmlFor="pc-path" style={{ display: "block", fontSize: 12, color: "var(--text-dim)", marginBottom: 6 }}>
         Path (optional)
       </label>
-      <input
+      <input id="pc-path"
         style={{ ...input, marginBottom: 6 }}
         value={path}
         onChange={(e) => setPath(e.target.value)}
