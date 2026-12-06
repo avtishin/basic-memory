@@ -5,6 +5,7 @@ import { Login } from "./screens/Login";
 import { NewNote } from "./screens/NewNote";
 import { Note } from "./screens/Note";
 import { Project } from "./screens/Project";
+import { ProjectCreate } from "./screens/ProjectCreate";
 import { Shell } from "./screens/Shell";
 
 /**
@@ -34,7 +35,7 @@ export function App() {
           />
           <Route
             path="/projects/new"
-            element={<div style={{ padding: 28, color: "var(--text-dim)" }}>New project — Task 15</div>}
+            element={<ProjectCreate />}
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

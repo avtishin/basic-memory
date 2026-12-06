@@ -122,14 +122,14 @@ Plan: tasks/plan.md · Specs: spec/SPEC-serve-auth.md, spec/SPEC-web-ui.md
 - [ ] **Checkpoint C (after Tasks 9–13):** full note workflow usable in browser (spec success
   criteria 1, 3, 4). Review with human.
 
-- [ ] Task 14: Project search
+- [x] Task 14: Project search
   - Acceptance: search box queries the project via the search API; results list opens notes;
     empty/error states handled.
   - Verify: `just ui-check`; manual
   - Files: `ui/src/screens/Project/` search UI, client method
   - Dependencies: 10 · Size: S
 
-- [ ] Task 15: Project create + delete
+- [x] Task 15: Project create + delete
   - Acceptance: create project from UI (path defaults under `BASIC_MEMORY_PROJECT_ROOT` when
     omitted); delete requires typed confirmation and uses existing API semantics; sidebar
     refreshes.

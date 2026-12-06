@@ -12,6 +12,7 @@ Key improvements:
 
 from contextlib import AbstractAsyncContextManager, nullcontext
 import os
+from pathlib import Path as FsPath
 from typing import Literal, Optional
 
 from fastapi import APIRouter, HTTPException, Body, Query, Path
@@ -19,6 +20,7 @@ from loguru import logger
 
 from basic_memory import db
 from basic_memory.deps import (
+    AppConfigDep,
     ProjectServiceDep,
     ProjectRepositoryDep,
     ProjectConfigV2ExternalDep,
@@ -187,15 +189,37 @@ async def add_project(
     project_data: ProjectInfoRequest,
     project_service: ProjectServiceDep,
     read_cache: ReadCacheDep,
+    app_config: AppConfigDep,
 ) -> ProjectStatusResponse:
     """Add a new project to configuration and database.
 
     Args:
-        project_data: The project name and path, with option to set as default
+        project_data: The project name and path, with option to set as default.
+            When path is omitted, the project is created under the configured
+            project_root (the hosted data volume).
 
     Returns:
         Response confirming the project was added
     """
+    # Trigger: request without an explicit path (the web UI on hosted instances).
+    # Why: on a hosted single-volume deployment the data volume is the only
+    #      sensible location; deriving it server-side keeps the path policy in
+    #      one place instead of every client guessing.
+    # Outcome: path defaults to <project_root>/<slug>; without a configured
+    #          project_root an explicit path stays mandatory.
+    if project_data.path is None:
+        if app_config.project_root is None:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "path is required when project_root (BASIC_MEMORY_PROJECT_ROOT) "
+                    "is not configured"
+                ),
+            )
+        project_data.path = str(
+            FsPath(app_config.project_root) / generate_permalink(project_data.name)
+        )
+
     # Check if project already exists before attempting to add
     existing_project = await project_service.get_project(project_data.name)
     if existing_project:

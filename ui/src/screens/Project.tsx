@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { getDirectoryStructure, listDirectory } from "../api/directories";
-import type { DirectoryNode, ProjectItem } from "../api/types";
+import { deleteProject } from "../api/projects";
+import { searchProject } from "../api/search";
+import type { DirectoryNode, SearchResult } from "../api/types";
+import type { ShellContext } from "./Shell";
 import { FolderTree } from "./FolderTree";
 
 function formatDate(iso?: string): string {
@@ -16,7 +19,7 @@ function formatDate(iso?: string): string {
  */
 export function Project() {
   const { projectName } = useParams();
-  const { projects } = useOutletContext<{ projects: ProjectItem[] | null }>();
+  const { projects, refreshProjects } = useOutletContext<ShellContext>();
   const navigate = useNavigate();
 
   const project = projects?.find((p) => p.name === projectName) ?? null;
@@ -25,6 +28,9 @@ export function Project() {
   const [selectedDir, setSelectedDir] = useState("/");
   const [notes, setNotes] = useState<DirectoryNode[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<SearchResult[] | null>(null);
+  const [searching, setSearching] = useState(false);
 
   useEffect(() => {
     if (!project) return;
@@ -48,6 +54,44 @@ export function Project() {
     return <div style={{ padding: 28, color: "var(--danger)" }}>Project not found: {projectName}</div>;
   }
 
+  async function runSearch(event: React.FormEvent) {
+    event.preventDefault();
+    if (!project || !query.trim()) {
+      setResults(null);
+      return;
+    }
+    setSearching(true);
+    setError(null);
+    try {
+      const response = await searchProject(project.external_id, query.trim());
+      setResults(response.results);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Search failed");
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  function openNote(externalId: string | null | undefined) {
+    if (!externalId) return;
+    navigate(`/p/${encodeURIComponent(projectName!)}/note/${encodeURIComponent(externalId)}`);
+  }
+
+  async function removeProject() {
+    if (!project) return;
+    const typed = window.prompt(
+      `This removes the project from Basic Memory (files stay on disk).\nType the project name to confirm:`,
+    );
+    if (typed !== project.name) return;
+    try {
+      await deleteProject(project.external_id);
+      refreshProjects();
+      navigate("/");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Delete failed");
+    }
+  }
+
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
       <header style={{ padding: "16px 24px 12px", borderBottom: "1px solid var(--border)" }}>
@@ -55,6 +99,32 @@ export function Project() {
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <h1 style={{ fontSize: 20, fontWeight: 650 }}>{projectName}</h1>
           <div style={{ flex: 1 }} />
+          <form onSubmit={runSearch}>
+            <input
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (!e.target.value) setResults(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setQuery("");
+                  setResults(null);
+                }
+              }}
+              placeholder="⌕  Search this project…"
+              style={{
+                width: 300,
+                background: "var(--panel)",
+                border: "1px solid var(--border)",
+                color: "var(--text)",
+                borderRadius: "var(--radius)",
+                padding: "8px 12px",
+                fontSize: 13,
+                outline: "none",
+              }}
+            />
+          </form>
           <button
             onClick={() => navigate(`/p/${encodeURIComponent(projectName!)}/new`)}
             style={{
@@ -68,6 +138,20 @@ export function Project() {
             }}
           >
             + New note
+          </button>
+          <button
+            onClick={removeProject}
+            title="Delete project"
+            style={{
+              padding: "7px 14px",
+              borderRadius: 8,
+              border: "1px solid var(--border)",
+              background: "var(--panel-2)",
+              color: "var(--danger)",
+              fontSize: 13,
+            }}
+          >
+            Delete
           </button>
         </div>
       </header>
@@ -86,11 +170,59 @@ export function Project() {
           <div style={{ padding: 16, color: "var(--text-dim)" }}>Loading folders…</div>
         )}
         <div style={{ overflowY: "auto" }}>
-          {notes === null && <div style={{ padding: 16, color: "var(--text-dim)" }}>Loading…</div>}
-          {notes?.length === 0 && (
+          {results !== null && (
+            <>
+              <div style={{ padding: "10px 24px", color: "var(--text-dim)", fontSize: 12.5 }}>
+                {searching
+                  ? "Searching…"
+                  : `${results.length} result${results.length === 1 ? "" : "s"} for “${query}” — Esc to clear`}
+              </div>
+              {results.map((hit, i) => (
+                <button
+                  key={`${hit.external_id ?? hit.file_path}-${i}`}
+                  onClick={() => openNote(hit.external_id)}
+                  style={{
+                    display: "block",
+                    width: "100%",
+                    textAlign: "left",
+                    padding: "14px 24px",
+                    border: 0,
+                    borderBottom: "1px solid var(--border)",
+                    background: "transparent",
+                    color: "var(--text)",
+                  }}
+                >
+                  <div style={{ fontSize: 14.5, fontWeight: 600, marginBottom: 3 }}>
+                    {hit.title}
+                  </div>
+                  {hit.matched_chunk && (
+                    <div
+                      style={{
+                        color: "var(--text-dim)",
+                        fontSize: 12.5,
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {hit.matched_chunk}
+                    </div>
+                  )}
+                  <div style={{ fontSize: 11.5, color: "var(--text-dim)", marginTop: 4 }}>
+                    {hit.file_path}
+                  </div>
+                </button>
+              ))}
+            </>
+          )}
+          {results === null && notes === null && (
+            <div style={{ padding: 16, color: "var(--text-dim)" }}>Loading…</div>
+          )}
+          {results === null && notes?.length === 0 && (
             <div style={{ padding: 16, color: "var(--text-dim)" }}>No notes in this folder.</div>
           )}
-          {(notes ?? []).map((note) => (
+          {results === null &&
+            (notes ?? []).map((note) => (
             <button
               key={note.external_id ?? note.file_path}
               onClick={() =>
