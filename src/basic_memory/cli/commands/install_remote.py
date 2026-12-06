@@ -20,6 +20,55 @@ from basic_memory.cli.commands.install import InstallError, install_app
 PROTOCOL_START = "<!-- basic-memory:protocol:start -->"
 PROTOCOL_END = "<!-- basic-memory:protocol:end -->"
 
+# Marker embedded in the hook command so re-installs are idempotent and the
+# hook is greppable/removable by hand.
+HOOK_MARKER = "basic-memory-session-reminder"
+
+SESSION_HOOK_COMMAND = (
+    "echo 'Basic Memory: search shared memory (bm_search / bm_recent with an "
+    "explicit project) before answering about past work; save decisions and "
+    f"session outcomes with bm_write. # {HOOK_MARKER}'"
+)
+
+
+def upsert_kimi_hook(config_toml: str) -> str:
+    """Append the SessionStart reminder hook to Kimi's config.toml (idempotent)."""
+    if HOOK_MARKER in config_toml:
+        return config_toml
+    if config_toml and not config_toml.endswith("\n"):
+        config_toml += "\n"
+    block = (
+        f'\n[[hooks]]\nevent = "SessionStart"\ncommand = "{SESSION_HOOK_COMMAND}"\ntimeout = 5\n'
+    )
+    return config_toml + block
+
+
+def upsert_claude_hook(settings: dict[str, object]) -> dict[str, object]:
+    """Merge the SessionStart reminder hook into Claude Code's settings.json."""
+    merged = dict(settings)
+    raw_hooks = merged.get("hooks")
+    hooks: dict[str, object] = (
+        {str(k): v for k, v in raw_hooks.items()} if isinstance(raw_hooks, dict) else {}
+    )
+    raw_session_start = hooks.get("SessionStart")
+    session_start: list[object] = (
+        list(raw_session_start) if isinstance(raw_session_start, list) else []
+    )
+    already = any(
+        isinstance(entry, dict)
+        and any(
+            isinstance(h, dict) and HOOK_MARKER in str(h.get("command", ""))
+            for h in (entry.get("hooks") if isinstance(entry.get("hooks"), list) else [])
+        )
+        for entry in session_start
+    )
+    if not already:
+        session_start.append({"hooks": [{"type": "command", "command": SESSION_HOOK_COMMAND}]})
+    hooks["SessionStart"] = session_start
+    merged["hooks"] = hooks
+    return merged
+
+
 # The proactive-use conventions, shared by the CLAUDE.md block and the Kimi
 # protocol skill. Mirrors docs/connecting-agents.md.
 PROTOCOL_BODY = """\
@@ -88,6 +137,33 @@ def upsert_marked_block(text: str, body: str) -> str:
     return text + block + "\n"
 
 
+def upsert_toml_section(text: str, section: str, body: str) -> str:
+    """Insert or replace one TOML table section, preserving everything else.
+
+    A line-level merge (not parse-and-regenerate) so the user's comments,
+    ordering, and unrelated sections survive untouched.
+    """
+    header = f"[{section}]"
+    block = f"{header}\n{body.rstrip()}\n"
+    lines = text.splitlines(keepends=True)
+    start = next(
+        (i for i, line in enumerate(lines) if line.strip() == header),
+        None,
+    )
+    if start is None:
+        if text and not text.endswith("\n"):
+            text += "\n"
+        if text.strip():
+            text += "\n"
+        return text + block
+    # Replace from the header to the next table header (or EOF).
+    end = next(
+        (i for i in range(start + 1, len(lines)) if lines[i].lstrip().startswith("[")),
+        len(lines),
+    )
+    return "".join(lines[:start]) + block + "".join(lines[end:])
+
+
 def kimi_mcp_entry(url: str, token: str | None) -> dict[str, object]:
     """The mcp.json entry for the hosted server.
 
@@ -135,7 +211,7 @@ def _copy_skills(target_dir: Path) -> list[str]:
     return installed
 
 
-def _install_kimi_code(url: str, token: str | None, *, dry_run: bool) -> None:
+def _install_kimi_code(url: str, token: str | None, *, dry_run: bool, hooks: bool) -> None:
     home = Path.home() / ".kimi-code"
     config_path = home / "mcp.json"
     typer.echo(f"MCP config:  {config_path} (server 'basic-memory' -> {url})")
@@ -156,6 +232,13 @@ def _install_kimi_code(url: str, token: str | None, *, dry_run: bool) -> None:
 
     installed = _copy_skills(home / "skills")
     typer.echo(f"Installed skills: {', '.join(installed)}")
+
+    if hooks:
+        config_toml = home / "config.toml"
+        current = config_toml.read_text() if config_toml.is_file() else ""
+        config_toml.write_text(upsert_kimi_hook(current))
+        typer.echo(f"Session hook: {config_toml} (SessionStart reminder)")
+
     if not token:
         typer.echo(
             "Set BASIC_MEMORY_AUTH_TOKEN in the environment Kimi Code runs in, "
@@ -163,7 +246,7 @@ def _install_kimi_code(url: str, token: str | None, *, dry_run: bool) -> None:
         )
 
 
-def _install_claude_code(url: str, token: str | None, *, dry_run: bool) -> None:
+def _install_claude_code(url: str, token: str | None, *, dry_run: bool, hooks: bool) -> None:
     if not token:
         raise InstallError(
             "claude-code installs the Authorization header via the claude CLI; "
@@ -203,20 +286,189 @@ def _install_claude_code(url: str, token: str | None, *, dry_run: bool) -> None:
     installed = _copy_skills(Path.home() / ".claude" / "skills")
     typer.echo(f"Installed skills: {', '.join(installed)}")
 
+    if hooks:
+        settings_path = Path.home() / ".claude" / "settings.json"
+        current_settings: dict[str, object] = {}
+        if settings_path.is_file():
+            try:
+                loaded = json.loads(settings_path.read_text())
+                current_settings = loaded if isinstance(loaded, dict) else {}
+            except json.JSONDecodeError as error:
+                raise InstallError(f"{settings_path} is not valid JSON: {error}") from error
+        settings_path.write_text(json.dumps(upsert_claude_hook(current_settings), indent=2) + "\n")
+        typer.echo(f"Session hook: {settings_path} (SessionStart reminder)")
+
+
+def _install_codex(url: str, token: str | None, *, dry_run: bool, hooks: bool) -> None:
+    if not token:
+        raise InstallError(
+            "codex installs the Authorization header into config.toml; "
+            "pass --token <BASIC_MEMORY_AUTH_TOKEN value>"
+        )
+    codex_dir = Path.home() / ".codex"
+    config_path = codex_dir / "config.toml"
+    agents_md = codex_dir / "AGENTS.md"
+    skills_dir = codex_dir / "skills"
+    typer.echo(f"MCP config:  {config_path} [mcp_servers.basic-memory] -> {url}")
+    typer.echo(f"Protocol:    {agents_md} (marked block)")
+    if skills_dir.is_dir():
+        typer.echo(f"Skills:      {skills_dir} (memory-* + basic-memory-protocol)")
+    else:
+        typer.echo(f"Skills:      skipped — {skills_dir} does not exist on this host")
+    if dry_run:
+        return
+
+    existing = config_path.read_text() if config_path.is_file() else ""
+    body = f'url = "{url}"\nhttp_headers = {{ "Authorization" = "Bearer {token}" }}'
+    codex_dir.mkdir(parents=True, exist_ok=True)
+    config_path.write_text(upsert_toml_section(existing, "mcp_servers.basic-memory", body))
+
+    current = agents_md.read_text() if agents_md.is_file() else ""
+    agents_md.write_text(upsert_marked_block(current, PROTOCOL_BODY))
+
+    if skills_dir.is_dir():
+        installed = _copy_skills(skills_dir)
+        typer.echo(f"Installed skills: {', '.join(installed)}")
+    if hooks:
+        typer.echo("Note: session hooks are not supported for codex; skipped.")
+
+
+def _status_kimi_code() -> list[str]:
+    home = Path.home() / ".kimi-code"
+    lines: list[str] = []
+    config_path = home / "mcp.json"
+    url: str | None = None
+    if config_path.is_file():
+        try:
+            servers = json.loads(config_path.read_text()).get("mcpServers", {})
+            entry = servers.get("basic-memory") if isinstance(servers, dict) else None
+            if isinstance(entry, dict):
+                url = str(entry.get("url"))
+        except json.JSONDecodeError:
+            lines.append(f"  mcp.json: INVALID JSON at {config_path}")
+    lines.append(f"  mcp config: {url}" if url else "  mcp config: not configured")
+    skills = home / "skills"
+    skill_count = (
+        sum(
+            1
+            for p in skills.iterdir()
+            if p.is_dir() and p.name.startswith(("memory-", "basic-memory"))
+        )
+        if skills.is_dir()
+        else 0
+    )
+    lines.append(f"  skills: {skill_count} installed" if skill_count else "  skills: not installed")
+    protocol = (skills / "basic-memory-protocol" / "SKILL.md").is_file()
+    lines.append("  protocol: installed (skill)" if protocol else "  protocol: not installed")
+    config_toml = home / "config.toml"
+    hooked = config_toml.is_file() and HOOK_MARKER in config_toml.read_text()
+    lines.append("  session hook: installed" if hooked else "  session hook: not installed")
+    return lines
+
+
+def _status_claude_code() -> list[str]:
+    home = Path.home() / ".claude"
+    lines: list[str] = []
+    claude_json = Path.home() / ".claude.json"
+    url: str | None = None
+    if claude_json.is_file():
+        try:
+            servers = json.loads(claude_json.read_text()).get("mcpServers", {})
+            entry = servers.get("basic-memory") if isinstance(servers, dict) else None
+            if isinstance(entry, dict):
+                url = str(entry.get("url"))
+        except json.JSONDecodeError:
+            lines.append(f"  ~/.claude.json: INVALID JSON at {claude_json}")
+    lines.append(f"  mcp config: {url}" if url else "  mcp config: not configured")
+    claude_md = home / "CLAUDE.md"
+    protocol = claude_md.is_file() and PROTOCOL_START in claude_md.read_text()
+    lines.append("  protocol: installed (CLAUDE.md)" if protocol else "  protocol: not installed")
+    skills = home / "skills"
+    skill_count = (
+        sum(
+            1
+            for p in skills.iterdir()
+            if p.is_dir() and p.name.startswith(("memory-", "basic-memory"))
+        )
+        if skills.is_dir()
+        else 0
+    )
+    lines.append(f"  skills: {skill_count} installed" if skill_count else "  skills: not installed")
+    settings = home / "settings.json"
+    hooked = settings.is_file() and HOOK_MARKER in settings.read_text()
+    lines.append("  session hook: installed" if hooked else "  session hook: not installed")
+    return lines
+
+
+def _status_codex() -> list[str]:
+    codex_dir = Path.home() / ".codex"
+    lines: list[str] = []
+    config_path = codex_dir / "config.toml"
+    configured = config_path.is_file() and "[mcp_servers.basic-memory]" in config_path.read_text()
+    lines.append("  mcp config: configured" if configured else "  mcp config: not configured")
+    agents_md = codex_dir / "AGENTS.md"
+    protocol = agents_md.is_file() and PROTOCOL_START in agents_md.read_text()
+    lines.append("  protocol: installed (AGENTS.md)" if protocol else "  protocol: not installed")
+    skills = codex_dir / "skills"
+    if not skills.is_dir():
+        lines.append("  skills: host skills dir absent")
+    else:
+        skill_count = sum(
+            1
+            for p in skills.iterdir()
+            if p.is_dir() and p.name.startswith(("memory-", "basic-memory"))
+        )
+        lines.append(
+            f"  skills: {skill_count} installed" if skill_count else "  skills: not installed"
+        )
+    return lines
+
+
+STATUS_REPORTERS = {
+    "claude-code": _status_claude_code,
+    "codex": _status_codex,
+    "kimi-code": _status_kimi_code,
+}
+
+
+def _print_status(agent: str | None) -> None:
+    agents = [agent] if agent else sorted(STATUS_REPORTERS)
+    for name in agents:
+        reporter = STATUS_REPORTERS.get(name)
+        if reporter is None:
+            typer.echo(
+                f"Unknown agent '{name}'. Supported: {', '.join(sorted(STATUS_REPORTERS))}",
+                err=True,
+            )
+            raise typer.Exit(2)
+        typer.echo(f"{name}:")
+        for line in reporter():
+            typer.echo(line)
+
 
 @install_app.command("remote")
 def install_remote(
-    agent: str = typer.Option(
-        ...,
-        help="Agent host to configure: claude-code or kimi-code",
+    agent: str | None = typer.Option(
+        None,
+        help="Agent host to configure: claude-code, kimi-code, or codex",
     ),
-    url: str = typer.Option(..., help="Hosted instance URL, e.g. https://memory.example.com/mcp"),
+    url: str | None = typer.Option(
+        None, help="Hosted instance URL, e.g. https://memory.example.com/mcp"
+    ),
     token: str | None = typer.Option(
         None,
         help="BASIC_MEMORY_AUTH_TOKEN value. Omit to reference the env var instead (kimi-code).",
     ),
+    hooks: bool = typer.Option(
+        False,
+        "--hooks",
+        help="Also install a SessionStart hook reminding the agent to use memory",
+    ),
     dry_run: bool = typer.Option(False, "--dry-run", help="Print the plan without writing"),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt"),
+    status: bool = typer.Option(
+        False, "--status", help="Report what is installed per host (read-only)"
+    ),
 ) -> None:
     """Connect an agent host to a hosted Basic Memory instance.
 
@@ -224,7 +476,18 @@ def install_remote(
     and adds the memory protocol so the agent searches and saves proactively.
     See docs/connecting-agents.md for the manual per-agent recipes.
     """
-    installers = {"claude-code": _install_claude_code, "kimi-code": _install_kimi_code}
+    if status:
+        _print_status(agent)
+        return
+    if agent is None or url is None:
+        typer.echo("Error: --agent and --url are required (or use --status).", err=True)
+        raise typer.Exit(2)
+
+    installers = {
+        "claude-code": _install_claude_code,
+        "codex": _install_codex,
+        "kimi-code": _install_kimi_code,
+    }
     installer = installers.get(agent)
     if installer is None:
         typer.echo(
@@ -241,7 +504,7 @@ def install_remote(
     ):
         raise typer.Abort()
     try:
-        installer(url, token, dry_run=dry_run)
+        installer(url, token, dry_run=dry_run, hooks=hooks)
     except InstallError as error:
         typer.echo(f"Error: {error}", err=True)
         raise typer.Exit(1)
